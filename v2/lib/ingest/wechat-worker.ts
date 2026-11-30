@@ -165,10 +165,6 @@ async function uploadVerified(entry: WechatSnapshotEntry, checksum: string, orig
   const key = objectKey(checksum, sourceMimeType);
   const existing = await originalStorage.verify(key, checksum);
   let originalUploaded = false;
-  if (existing.exists) {
-    if (!existing.checksumVerified) await originalStorage.delete(key);
-    else originalUploaded = false;
-  }
   if (!existing.exists || !existing.checksumVerified) {
     await withRetry(2, async () => {
       await originalStorage.put({ key, body: bytes, mimeType: sourceMimeType, checksum, fileSize: entry.size });
@@ -186,7 +182,6 @@ async function uploadVerified(entry: WechatSnapshotEntry, checksum: string, orig
     let uploaded = false;
     if (!derivativeExisting.exists || !derivativeExisting.checksumVerified) {
       await withRetry(2, async () => {
-        if (derivativeExisting.exists) await derivativeStorage.delete(derivativeObjectKey);
         await derivativeStorage.put({ key: derivativeObjectKey, body: derivative.body, mimeType: derivative.mimeType, checksum: derivativeChecksum, fileSize: derivative.body.byteLength });
         const verification = await derivativeStorage.verify(derivativeObjectKey, derivativeChecksum);
         if (!verification.exists || !verification.checksumVerified) {

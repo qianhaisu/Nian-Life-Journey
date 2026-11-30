@@ -300,3 +300,37 @@ test("t35-archive-exports CLI computes maxExportedDay across .md and .json and r
   assert.equal(manifest.weflowTasks[0].status, "success");
   assert.equal(fs.existsSync(path.join(output.snapshot, ".tmp.json")), false);
 });
+
+test("computeDayStatuses and formatPipelineMarkdown surface hdPhotoCount and lowResOnlyDays alerts", async () => {
+  const { formatPipelineMarkdown } = await import("../scripts/editor/pipeline-status.mjs");
+  const statuses = computeDayStatuses({
+    from: "2026-11-25",
+    through: "2026-11-26",
+    publishedDays: new Set(["2026-11-25", "2026-11-26"]),
+    rdsMaxDay: "2026-11-26",
+    upstreamStale: false,
+    dayEvidence: {
+      "2026-11-25": { readableCount: 10, totalCount: 12, photoCount: 14, hdPhotoCount: 0, thumbOnlyPhotoCount: 14, fingerprint: "fp-25" },
+      "2026-11-26": { readableCount: 10, totalCount: 12, photoCount: 5, hdPhotoCount: 2, thumbOnlyPhotoCount: 3, fingerprint: "fp-26" },
+    },
+  });
+  assert.equal(statuses[0].hdPhotoCount, 0);
+  assert.equal(statuses[0].thumbOnlyPhotoCount, 14);
+  assert.equal(statuses[1].hdPhotoCount, 2);
+  const md = formatPipelineMarkdown({
+    today: "2026-11-29",
+    overallHealthy: true,
+    lastCompletedStage: "6_live_site",
+    rdsWatermarkDay: "2026-11-26",
+    processedThroughDay: "2026-11-26",
+    latestPublishedDay: "2026-11-26",
+    stages: {
+      rdsOssSync: { rdsMaxCapturedAt: "2026-11-26 20:00:00" },
+      photoReview: { lowResOnlyDays: [{ day: "2026-11-25", approvedPhotoCount: 14, thumbOnlyPhotoCount: 14 }] },
+    },
+    days: statuses,
+  });
+  assert.match(md, /低清缩略图告警/);
+  assert.match(md, /2026-11-25\(14张<480px\)/);
+  assert.match(md, /14 \(0\)/);
+});

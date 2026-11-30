@@ -139,6 +139,8 @@ export function computeDayStatuses({
       readableCount: ev.readableCount,
       totalSourceCount: ev.totalCount,
       approvedPhotoCount: ev.photoCount,
+      hdPhotoCount: ev.hdPhotoCount ?? 0,
+      thumbOnlyPhotoCount: ev.thumbOnlyPhotoCount ?? 0,
       evidenceFingerprint: ev.fingerprint,
       detail,
     });
@@ -233,7 +235,10 @@ async function queryRdsDayEvidence(client, from, untilExclusive, labelForSender)
   `, [from, untilExclusive])).rows;
 
   const photoRows = (await client.query(`
-    select m.id, to_char(m.taken_at, 'YYYY-MM-DD') as day
+    select m.id,
+           to_char(m.taken_at, 'YYYY-MM-DD') as day,
+           coalesce(m.width, 0)::int as width,
+           coalesce(m.height, 0)::int as height
       from media m
      where m.type = 'photo'
        and m.visibility <> 'private'
@@ -258,9 +263,14 @@ async function queryRdsDayEvidence(client, from, untilExclusive, labelForSender)
     });
   }
   const photosByDay = new Map();
+  const photoResByDay = new Map();
   for (const p of photoRows) {
     if (!photosByDay.has(p.day)) photosByDay.set(p.day, []);
     photosByDay.get(p.day).push(p.id);
+    const cur = photoResByDay.get(p.day) ?? { hd: 0, thumb: 0 };
+    if (p.width >= 480 && p.height >= 480) cur.hd += 1;
+    else cur.thumb += 1;
+    photoResByDay.set(p.day, cur);
   }
 
   const dayEvidence = {};
@@ -268,11 +278,14 @@ async function queryRdsDayEvidence(client, from, untilExclusive, labelForSender)
   for (let d = from; d <= through; d = addDays(d, 1)) {
     const srcs = rawByDay.get(d) ?? [];
     const pids = photosByDay.get(d) ?? [];
+    const resCounts = photoResByDay.get(d) ?? { hd: 0, thumb: 0 };
     const readable = srcs.filter((s) => isReadable(s.text));
     dayEvidence[d] = {
       readableCount: readable.length,
       totalCount: srcs.length,
       photoCount: pids.length,
+      hdPhotoCount: resCounts.hd,
+      thumbOnlyPhotoCount: resCounts.thumb,
       fingerprint: computeDayEvidenceFingerprint(readable, pids),
     };
   }
@@ -539,7 +552,7 @@ export async function inspectFullPipeline({
   try { lastSyncRun = JSON.parse(fs.readFileSync(lastSyncRunPath, "utf8")); } catch { /* ignore */ }
 
   const rdsStage = { ok: false, error: null, rdsMaxDay: null, rdsMaxCapturedAt: null, totalWechatSources: 0, ossMediaReady: 0, r2MediaCount: 0 };
-  const photoStage = { ok: false, unreviewedCount: 0, approvedButPrivateCount: 0, approvedDeliverableRecent: 0 };
+  const photoStage = { ok: false, unreviewedCount: 0, approvedButPrivateCount: 0, approvedDeliverableRecent: 0, lowResOnlyDays: [] };
   let dayEvidence = {};
 
   try {
@@ -684,6 +697,9 @@ export async function inspectFullPipeline({
     .filter((d) => d.status === "no_qualifying_material" || d.status === "no_raw_sources")
     .map((d) => ({ day: d.day, status: d.status, reason: d.detail }));
   const publishedDaysInWindow = days.filter((d) => d.status === "published").map((d) => d.day);
+  photoStage.lowResOnlyDays = days
+    .filter((d) => d.approvedPhotoCount > 0 && d.hdPhotoCount === 0)
+    .map((d) => ({ day: d.day, approvedPhotoCount: d.approvedPhotoCount, thumbOnlyPhotoCount: d.thumbOnlyPhotoCount }));
 
   // Determine exact last successful stage, current failure (if any), and recovery action.
   let currentFailure = null;
@@ -781,9 +797,15 @@ export function formatPipelineMarkdown(report) {
       `- **恢复方式**: ${report.recoveryAction}`,
     );
   }
-  lines.push("", "## 窗口内每日状态明细", "", "| 日期 | 状态 | 分类 | 可读消息 | 已放行照片 | 说明 |", "|---|---|---|---:|---:|---|");
+  const lowResOnlyDays = report.stages?.photoReview?.lowResOnlyDays ?? [];
+  if (lowResOnlyDays.length) {
+    const summary = lowResOnlyDays.map((x) => `${x.day}(${x.thumbOnlyPhotoCount}张<480px)`).join(", ");
+    lines.push(`- **低清缩略图告警**: 以下日期有已审照片但 0 张高清图（>=480px），页面可能缺图：${summary}`);
+  }
+  lines.push("", "## 窗口内每日状态明细", "", "| 日期 | 状态 | 分类 | 可读消息 | 已放行照片 (高清) | 说明 |", "|---|---|---|---:|---:|---|");
   for (const d of report.days) {
-    lines.push(`| ${d.day} | \`${d.status}\` | \`${d.classification}\` | ${d.readableCount} | ${d.approvedPhotoCount} | ${d.detail} |`);
+    const photoCol = d.approvedPhotoCount > 0 ? `${d.approvedPhotoCount} (${d.hdPhotoCount ?? 0})` : "0";
+    lines.push(`| ${d.day} | \`${d.status}\` | \`${d.classification}\` | ${d.readableCount} | ${photoCol} | ${d.detail} |`);
   }
   return lines.join("\n") + "\n";
 }
