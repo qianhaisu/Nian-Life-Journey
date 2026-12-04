@@ -16,25 +16,53 @@ import {
   emptyWeekendState,
   WeekendStateStore,
 } from "@/lib/weekend/state-store";
-import type { ExcludedExperienceTypeItem, WeekendStateFile } from "@/lib/weekend/types";
+import type { ExcludedExperienceTypeItem, WeekendCurrentBundle, WeekendStateFile } from "@/lib/weekend/types";
 import "./travel.css";
 
 export const metadata: Metadata = { title: "旅行" };
 
 function resolveTravelView(
   viewParam: string | undefined,
-  effectiveStatus: string
+  _effectiveStatus?: string
 ): "plan" | "visited" {
   if (viewParam === "plan") return "plan";
-  if (viewParam === "visited") return "visited";
-  if (
-    effectiveStatus === "published" ||
-    effectiveStatus === "collecting" ||
-    effectiveStatus === "rest_recommended"
-  ) {
-    return "plan";
-  }
   return "visited";
+}
+
+function buildWeekendVisitedBanner(
+  bundle: WeekendCurrentBundle
+): { badge: string; summary: string } | null {
+  if (bundle.effectiveStatus === "published" && bundle.snapshot) {
+    const range = bundle.snapshot.weekendRange.label;
+    const titles = bundle.snapshot.proposals
+      .map((p) => p.title.trim())
+      .filter(Boolean)
+      .slice(0, 2);
+    const titlePart =
+      titles.length > 0
+        ? `${titles.join("、")}${bundle.snapshot.proposals.length > titles.length ? "等备选方案" : ""}`
+        : bundle.statusHeadline;
+    return {
+      badge: "已就绪",
+      summary: range ? `${range} · ${titlePart}` : titlePart,
+    };
+  }
+  if (bundle.effectiveStatus === "collecting") {
+    const range = bundle.snapshot?.weekendRange.label;
+    return {
+      badge: "整理中",
+      summary: range ? `${range} · ${bundle.statusHeadline}` : bundle.statusHeadline,
+    };
+  }
+  if (bundle.effectiveStatus === "rest_recommended") {
+    const range = bundle.snapshot?.weekendRange.label;
+    const reason = bundle.snapshot?.restRecommendation?.reason ?? bundle.statusHeadline;
+    return {
+      badge: "居家推荐",
+      summary: range ? `${range} · ${reason}` : reason,
+    };
+  }
+  return null;
 }
 
 // 旅行（docs/travel-module-plan.md §4–5）。2026-09-25 按 Teddy 的意见重做：第一版按年排卡片，
@@ -57,14 +85,8 @@ export default async function TravelPage({
   const { cards, birthDay, trips: publishedTrips } = travelIndex;
   const today = productToday();
 
-  const planBadgeText =
-    weekendBundle.effectiveStatus === "published" && weekendBundle.snapshot
-      ? `${weekendBundle.snapshot.proposals.length} 个备选`
-      : weekendBundle.effectiveStatus === "collecting"
-        ? "整理中"
-        : weekendBundle.effectiveStatus === "rest_recommended"
-          ? "居家推荐"
-          : null;
+  const visitedBanner = buildWeekendVisitedBanner(weekendBundle);
+  const planBadgeText = visitedBanner?.badge ?? null;
 
   if (activeView === "plan") {
     const activeWeekId =
@@ -99,12 +121,12 @@ export default async function TravelPage({
           <div className="travel-head-row">
             <h1 className="serif">旅行</h1>
             <nav className="travel-view-switch" aria-label="旅行视图切换">
+              <Link href="/travel" className="travel-view-pill">
+                已经去过
+              </Link>
               <Link href="/travel?view=plan" className="travel-view-pill is-on" aria-current="page">
                 准备去哪
                 {planBadgeText ? <span className="travel-view-badge">{planBadgeText}</span> : null}
-              </Link>
-              <Link href="/travel?view=visited" className="travel-view-pill">
-                已经去过
               </Link>
             </nav>
           </div>
@@ -196,18 +218,29 @@ export default async function TravelPage({
         <div className="travel-head-row">
           <h1 className="serif">旅行</h1>
           <nav className="travel-view-switch" aria-label="旅行视图切换">
+            <Link href="/travel" className="travel-view-pill is-on" aria-current="page">
+              已经去过
+            </Link>
             <Link href="/travel?view=plan" className="travel-view-pill">
               准备去哪
               {planBadgeText ? <span className="travel-view-badge">{planBadgeText}</span> : null}
-            </Link>
-            <Link href="/travel?view=visited" className="travel-view-pill is-on" aria-current="page">
-              已经去过
             </Link>
           </nav>
         </div>
         <p className="travel-lead">{leadLine(publishedTrips, birthDay, today)}</p>
       </header>
       <div className="reading-wrap">
+        {visitedBanner ? (
+          <Link href="/travel?view=plan" className="travel-weekend-banner">
+            <span className="travel-weekend-banner-main">
+              <span className="travel-weekend-kicker">本周出行提案</span>
+              <span className="travel-weekend-status">{visitedBanner.badge}</span>
+              <span className="travel-weekend-sep" aria-hidden="true">·</span>
+              <span className="travel-weekend-summary">{visitedBanner.summary}</span>
+            </span>
+            <span className="travel-weekend-cta" aria-hidden="true">查看提案 →</span>
+          </Link>
+        ) : null}
         <TravelAtlas
           trips={trips}
           units={units}

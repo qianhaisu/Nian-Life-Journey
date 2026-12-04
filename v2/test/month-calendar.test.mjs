@@ -123,6 +123,7 @@ test("MonthCalendar 与 MonthTimeline: 渲染月历卡片并去掉周跳转胶�
   assert.doesNotMatch(timelineHtml, /第 1 周/);
   assert.doesNotMatch(timelineHtml, /值得再读/);
   assert.doesNotMatch(timelineHtml, /month-highlights/);
+  assert.doesNotMatch(timelineHtml, /month-cal-floatbar/);
 });
 
 test("pickMonthTextStickerTheme: 按标题与摘要语义匹配手账贴纸主题并兜底", () => {
@@ -130,4 +131,32 @@ test("pickMonthTextStickerTheme: 按标题与摘要语义匹配手账贴纸主�
   assert.equal(pickMonthTextStickerTheme("公园滑梯晒太阳", ""), "outdoor");
   assert.equal(pickMonthTextStickerTheme("午睡小床", ""), "sleep");
   assert.equal(pickMonthTextStickerTheme("普通的一天", "记录一些日常小事"), "journal");
+});
+
+test("DayDetailCard: 在原版明亮主题下展示 day.featuredQuote 暖桃色卡片并链回 #day-material", async () => {
+  const { DayDetailCard } = await import("../components/day-detail-card.tsx");
+  const day = {
+    day: "2026-07-18",
+    kind: "story",
+    title: "水总是从杯底漏走",
+    paragraphs: ["泳池浅水区的水刚到他腿上。"],
+    firstScreenMediaIds: ["m1"],
+    expandedMediaIds: ["m1"],
+    featuredQuote: { text: "宝宝第一次这么喜欢水", speaker: "奶奶", sourceId: "src-1" },
+  };
+  const html = renderToStaticMarkup(
+    React.createElement(DayDetailCard, {
+      day,
+      dateLabel: "2026 年 7 月 18 日",
+      ageLabel: "1 岁 6 个月",
+      ageText: "当时 1 岁 6 个月",
+      title: day.title,
+      paragraphs: day.paragraphs,
+      photos: [{ id: "m1", src: "/api/media/m1", alt: "试水", width: 900, height: 1200, type: "photo" }],
+    }),
+  );
+  assert.match(html, /class="day-featured-quote"/);
+  assert.match(html, /「宝宝第一次这么喜欢水」/);
+  assert.match(html, /—— 奶奶/);
+  assert.match(html, /href="#day-material"/);
 });

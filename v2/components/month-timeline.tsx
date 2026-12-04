@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { MonthCalendar, type MonthCalendarDay } from "@/components/month-calendar";
 import { MonthDayEntry } from "@/components/month-day-entry";
 import { resolveCardThumbnail } from "@/lib/day-photo-layout";
@@ -41,6 +42,7 @@ export function MonthTimeline({
   const [highlightedDay, setHighlightedDay] = useState<string | undefined>(undefined);
   const [showMobileFloat, setShowMobileFloat] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [portalHost, setPortalHost] = useState<HTMLElement | null>(null);
   const inflightRef = useRef<Set<string>>(new Set());
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const topCalRef = useRef<HTMLElement | null>(null);
@@ -195,22 +197,10 @@ export function MonthTimeline({
     return [...byDay.values()];
   }, [calendarDays, weekData]);
 
-  const orderedDays = useMemo(() => {
-    const fromWeeks = weeks.flatMap((w) => w.days);
-    if (fromWeeks.length > 0) return fromWeeks;
-    return resolvedCalendarDays.map((d) => d.day);
-  }, [resolvedCalendarDays, weeks]);
-
-  const currentDay = activeDay ?? orderedDays[0];
-  const currentDayIndex = currentDay ? orderedDays.indexOf(currentDay) : -1;
-  const prevDay = currentDayIndex > 0 ? orderedDays[currentDayIndex - 1] : undefined;
-  const nextDay =
-    currentDayIndex >= 0 && currentDayIndex < orderedDays.length - 1
-      ? orderedDays[currentDayIndex + 1]
-      : undefined;
-  const currentDayLabel = currentDay
-    ? `${Number(currentDay.slice(5, 7))}月${Number(currentDay.slice(8, 10))}日`
-    : `${Number(resolvedMonth ?? 1)}月`;
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    setPortalHost(document.getElementById("site-header-mobile-slot"));
+  }, []);
 
   useEffect(() => {
     const el = topCalRef.current;
@@ -219,11 +209,11 @@ export function MonthTimeline({
       (records) => {
         const record = records[0];
         if (!record) return;
-        const scrolledPast = !record.isIntersecting && record.boundingClientRect.bottom < 72;
+        const scrolledPast = !record.isIntersecting && record.boundingClientRect.bottom < 76;
         setShowMobileFloat(scrolledPast);
         if (!scrolledPast) setDrawerOpen(false);
       },
-      { threshold: 0 },
+      { rootMargin: "-64px 0px 0px 0px", threshold: 0 },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -310,6 +300,25 @@ export function MonthTimeline({
 
     {hasCalendar && resolvedMonth && showMobileFloat ? (
       <>
+        {portalHost
+          ? createPortal(
+              <button
+                type="button"
+                className="month-header-cal-trigger"
+                aria-expanded={drawerOpen}
+                aria-controls="month-cal-drawer"
+                onClick={() => setDrawerOpen((prev) => !prev)}
+              >
+                <span className="month-header-cal-label">
+                  {year} · {Number(resolvedMonth)} 月 · 日历
+                </span>{" "}
+                <span className="month-header-cal-caret" aria-hidden="true">
+                  {drawerOpen ? "▴" : "▾"}
+                </span>
+              </button>,
+              portalHost,
+            )
+          : null}
         {drawerOpen ? (
           <>
             <div
@@ -338,49 +347,6 @@ export function MonthTimeline({
             </div>
           </>
         ) : null}
-        <div className="month-cal-floatbar" role="region" aria-label="快速切日">
-          <button
-            type="button"
-            className="month-cal-float-step"
-            aria-label="上一天"
-            disabled={!prevDay}
-            onClick={() => {
-              if (prevDay) {
-                setDrawerOpen(false);
-                jumpToDay(prevDay);
-              }
-            }}
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            className="month-cal-float-trigger"
-            aria-expanded={drawerOpen}
-            aria-controls="month-cal-drawer"
-            onClick={() => setDrawerOpen((prev) => !prev)}
-          >
-            <span aria-hidden="true">📅</span>
-            <span>{currentDayLabel}</span>
-            <span className="month-cal-float-caret" aria-hidden="true">
-              {drawerOpen ? "▴" : "▾"}
-            </span>
-          </button>
-          <button
-            type="button"
-            className="month-cal-float-step"
-            aria-label="下一天"
-            disabled={!nextDay}
-            onClick={() => {
-              if (nextDay) {
-                setDrawerOpen(false);
-                jumpToDay(nextDay);
-              }
-            }}
-          >
-            ›
-          </button>
-        </div>
       </>
     ) : null}
   </>;

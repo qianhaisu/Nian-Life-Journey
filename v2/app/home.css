@@ -42,6 +42,22 @@
   padding: 20px 16px 64px;
 }
 
+/* ── 「换一批」180ms GPU 轻柔切页过渡 ────────────────────────────────────── */
+
+.rotatable-stage {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rotatable-stage.is-entering {
+  opacity: 0;
+  transform: translateY(4px);
+  transition: none;
+}
+
 /* ── 1. 顶部双时钟问候与近况回答 ────────────────────────────────────────── */
 
 .canvas-greeting {
@@ -1772,6 +1788,17 @@ a.weekly-title {
 /* ── 减少动态效果偏好 ────────────────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
+  .rotatable-stage {
+    transition: opacity 150ms ease;
+    transform: none;
+  }
+
+  .rotatable-stage.is-entering {
+    opacity: 0;
+    transform: none;
+    transition: none;
+  }
+
   .bento-tile,
   .j-card,
   .capsule-card,

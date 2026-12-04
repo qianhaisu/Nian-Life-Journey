@@ -151,9 +151,13 @@ export function PhotoGrid({
   }
 
   if (n === 2) {
+    const bothPortrait = displayed.every(
+      (p) => typeof p.width === "number" && typeof p.height === "number" && p.height > p.width,
+    );
+    const diptychClass = bothPortrait ? "pg pg-2 pg-2--portrait" : "pg pg-2 pg-2--landscape";
     return (
       <>
-        <div className="pg pg-2">
+        <div className={diptychClass}>
           {displayed.map((p, i) => <Cell key={p.id} photo={p} onClick={() => openStill(i)} ariaLabel={labelFor(i)} sizes={halfSizes} priority={priority && i === 0} />)}
         </div>
         {viewerIndex !== null ? <ViewerModal photos={stillPhotos} startIndex={viewerIndex} dateLabel={dateLabel} ageLabel={ageLabel} onClose={closeViewer} /> : null}

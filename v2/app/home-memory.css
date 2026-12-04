@@ -654,9 +654,11 @@
 @media (prefers-reduced-motion: reduce) {
   .memory-frame,
   .memory-frame.is-current,
+  .memory-frame--pinned,
   .memory-player-frame,
   .memory-player-frame.is-current {
     animation: none !important;
+    transform: none !important;
   }
 
   .memory-frame,

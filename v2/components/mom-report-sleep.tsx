@@ -21,7 +21,13 @@ export function MomReportSleep({ sleep }: { sleep: MomReportContent["sleep"] }) 
       {STAGE_X.map((cx, i) => <circle key={cx} className={i === STAGE_X.length - 1 ? "is-current" : ""} cx={cx} cy={STAGE_Y[i]} r={i === STAGE_X.length - 1 ? 7 : 6} />)}
     </svg>
     <ol className="mr-sleep-labels">
-      {stages.map((stage) => <li key={stage.label} className={stage.current ? "is-current" : ""}>{stage.label}</li>)}
+      {stages.map((stage) => (
+        <li key={stage.label} className={stage.current ? "is-current" : ""}>
+          <span className="mr-sleep-step-dot" aria-hidden="true" />
+          <span className="mr-sleep-step-label">{stage.label}</span>
+          {stage.current ? <span className="mr-sleep-current-badge">当前</span> : null}
+        </li>
+      ))}
     </ol>
     <p className="mr-sleep-caption">{sleep.caption}</p>
     <p className="mr-source-note">{sleep.sourceNote}</p>

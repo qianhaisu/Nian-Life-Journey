@@ -274,8 +274,8 @@ export function DayDetailCard({
                 height={hero.height || 900}
                 sizes={
                   heroOrientation === "landscape"
-                    ? "(max-width: 760px) calc(100vw - 56px), 744px"
-                    : "(max-width: 760px) calc(100vw - 56px), 340px"
+                    ? "(max-width: 759px) calc(100vw - 56px), 744px"
+                    : "(max-width: 759px) calc(100vw - 56px), 340px"
                 }
                 priority
                 fetchPriority="high"
@@ -320,6 +320,33 @@ export function DayDetailCard({
             ))}
           </div>
         </section>
+      ) : null}
+
+      {day.featuredQuote ? (
+        <blockquote className="day-featured-quote">
+          <p className="day-featured-quote-text">「{day.featuredQuote.text}」</p>
+          <footer className="day-featured-quote-meta">
+            <span className="day-featured-quote-speaker">—— {day.featuredQuote.speaker}</span>
+            {day.featuredQuote.sourceId ? (
+              <a
+                href="#day-material"
+                className="day-featured-quote-link"
+                onClick={(event) => {
+                  const target =
+                    document.getElementById("day-material") ??
+                    document.querySelector<HTMLElement>("details.day-material, details.evidence-disclosure");
+                  if (target) {
+                    event.preventDefault();
+                    if (target instanceof HTMLDetailsElement) target.open = true;
+                    target.scrollIntoView({ behavior: "smooth", block: "start" });
+                  }
+                }}
+              >
+                原话记录 ↓
+              </a>
+            ) : null}
+          </footer>
+        </blockquote>
       ) : null}
 
       {stories.length > 0 ? (

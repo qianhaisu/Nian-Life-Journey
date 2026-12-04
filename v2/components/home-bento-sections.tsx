@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -18,6 +18,32 @@ import { mediaDeliveryUrl } from "@/lib/media/paths";
 // 首页可轮换的 Bento 交互章节（仅保留带客户端轮换状态的三组模块；
 // 注意不要在运行期导入 @/lib/home-bento，避免将 travel/geo 数据打进首页客户端包）。
 
+function useRotatingStep() {
+  const [step, setStep] = useState(0);
+  const [entering, setEntering] = useState(false);
+  const rafRef = useRef<number | null>(null);
+
+  const rotate = useCallback(() => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    setEntering(true);
+    setStep((prev) => prev + 1);
+    rafRef.current = requestAnimationFrame(() => {
+      rafRef.current = requestAnimationFrame(() => {
+        setEntering(false);
+        rafRef.current = null;
+      });
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  return { step, entering, rotate };
+}
+
 export function FamilyVoicesTile({
   voices,
   pool,
@@ -27,7 +53,7 @@ export function FamilyVoicesTile({
   pool?: BentoFamilyVoice[];
   initialSlot?: number;
 }) {
-  const [step, setStep] = useState(0);
+  const { step, entering, rotate } = useRotatingStep();
   if (voices.length === 0) return null;
   const effectivePool = pool && pool.length > 0 ? pool : voices;
   const shown =
@@ -44,14 +70,14 @@ export function FamilyVoicesTile({
           <button
             type="button"
             className="tile-rotate-btn"
-            onClick={() => setStep((prev) => prev + 1)}
+            onClick={rotate}
             aria-label="换一批家人的话"
           >
             换一批
           </button>
         ) : null}
       </div>
-      <div className="chat-bubbles">
+      <div className={entering ? "chat-bubbles rotatable-stage is-entering" : "chat-bubbles rotatable-stage"}>
         {shown.map((voice) => (
           <Link
             key={voice.id}
@@ -91,7 +117,7 @@ export function RecentJournalSection({
   latestMonthHref?: string;
   latestMonthLabel?: string;
 }) {
-  const [step, setStep] = useState(0);
+  const { step, entering, rotate } = useRotatingStep();
   if (days.length === 0) return null;
   const effectivePool = pool && pool.length > 0 ? pool : days;
   const visibleDays =
@@ -109,7 +135,7 @@ export function RecentJournalSection({
             <button
               type="button"
               className="mod-sec-pill mod-sec-rotate"
-              onClick={() => setStep((prev) => prev + 1)}
+              onClick={rotate}
               aria-label="换一批近期日常"
             >
               换一批
@@ -123,7 +149,9 @@ export function RecentJournalSection({
           ) : null}
         </div>
       </div>
-      <div className={`journal-grid journal-grid--count-${Math.min(visibleDays.length, 3)}`}>
+      <div
+        className={`journal-grid journal-grid--count-${Math.min(visibleDays.length, 3)} rotatable-stage${entering ? " is-entering" : ""}`}
+      >
         {visibleDays.map((item) => (
           <Link
             key={item.day}
@@ -176,7 +204,7 @@ export function TimeCapsuleSection({
   pool?: BentoTimeCapsule[];
   initialSlot?: number;
 }) {
-  const [step, setStep] = useState(0);
+  const { step, entering, rotate } = useRotatingStep();
   // 原则六：不足 2 张合格过往瞬间时整节收起
   if (capsules.length < 2) return null;
   const effectivePool = pool && pool.length > 0 ? pool : capsules;
@@ -197,7 +225,7 @@ export function TimeCapsuleSection({
             <button
               type="button"
               className="mod-sec-pill mod-sec-rotate"
-              onClick={() => setStep((prev) => prev + 1)}
+              onClick={rotate}
               aria-label="换一批过去的张年"
             >
               换一批
@@ -209,7 +237,9 @@ export function TimeCapsuleSection({
           </Link>
         </div>
       </div>
-      <div className={`capsule-strip capsule-strip--count-${Math.min(visibleCapsules.length, 4)}`}>
+      <div
+        className={`capsule-strip capsule-strip--count-${Math.min(visibleCapsules.length, 4)} rotatable-stage${entering ? " is-entering" : ""}`}
+      >
         {visibleCapsules.map((capsule) => (
           <Link
             key={capsule.day}

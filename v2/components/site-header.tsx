@@ -47,6 +47,7 @@ export function SiteHeader() {
               <small>Life is about a dream</small>
             </span>
           </Link>
+          <div id="site-header-mobile-slot" className="site-header-mobile-slot" />
           <nav className="desktop-nav" aria-label="主导航">
             <NavLinks pathname={pathname} />
           </nav>

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 import { parseRefreshRequest } from "../lib/archive-refresh.ts";
 import {
   WEEKEND_CONTENT_TTL_MS,
@@ -303,4 +304,47 @@ test("explicit unavailable, collecting, and rest_recommended statuses preserve f
     assert.equal(b3.effectiveStatus, "rest_recommended");
     assert.equal(b3.snapshot?.restRecommendation?.microActivities.length, 1);
   });
+});
+
+test("/travel always defaults to visited even when Thu-Sun weekend bundle is published/collecting/rest_recommended, and renders weekend strip linking to ?view=plan", async () => {
+  const travelPagePath = path.join(__dirname, "..", "app", "travel", "page.tsx");
+  const travelPageSource = fs.readFileSync(travelPagePath, "utf8");
+
+  const fnMatch = travelPageSource.match(
+    /function resolveTravelView[\s\S]*?^}\r?\n\r?\nfunction buildWeekendVisitedBanner[\s\S]*?^}/m,
+  );
+  assert.ok(fnMatch, "app/travel/page.tsx must define resolveTravelView and buildWeekendVisitedBanner");
+
+  const compiled = transformSync(
+    `${fnMatch[0]}\nexport { resolveTravelView, buildWeekendVisitedBanner };`,
+    { loader: "ts", format: "cjs" },
+  ).code;
+  const mod = { exports: {} };
+  new Function("module", "exports", compiled)(mod, mod.exports);
+  const { resolveTravelView, buildWeekendVisitedBanner } = mod.exports;
+
+  for (const status of ["published", "collecting", "rest_recommended", "unavailable", "expired"]) {
+    assert.equal(resolveTravelView(undefined, status), "visited", `omitted view must default to visited for ${status}`);
+    assert.equal(resolveTravelView("visited", status), "visited");
+    assert.equal(resolveTravelView("plan", status), "plan", `explicit ?view=plan must render plan for ${status}`);
+  }
+
+  const dir = makeTempContentDir();
+  await withContentDir(dir, async () => {
+    fs.writeFileSync(path.join(dir, "current.json"), JSON.stringify(fixtureJson));
+    const activePub = await readCurrentWeekendBundle(new Date("2026-11-21T10:00:00+08:00"));
+    assert.equal(activePub.effectiveStatus, "published");
+    const pubBanner = buildWeekendVisitedBanner(activePub);
+    assert.ok(pubBanner);
+    assert.equal(pubBanner.badge, "已就绪");
+    assert.match(pubBanner.summary, /2026 年 11 月 21 日 – 22 日/);
+    assert.ok(pubBanner.summary.includes(fixtureJson.proposals[0].title));
+
+    const expiredMon = await readCurrentWeekendBundle(new Date("2026-11-23T10:00:00+08:00"));
+    assert.equal(expiredMon.effectiveStatus, "unavailable");
+    assert.equal(buildWeekendVisitedBanner(expiredMon), null);
+  });
+
+  assert.match(travelPageSource, /href="\/travel\?view=plan"\s+className="travel-weekend-banner"/);
+  assert.match(travelPageSource, /本周出行提案/);
 });

@@ -157,8 +157,8 @@
 .travel-pin.is-active { transform: scale(1.35); animation: travel-bounce 1.8s ease-out infinite; }
 @keyframes travel-bounce { 0%, 100% { translate: 0 0; } 20% { translate: 0 -5px; } 40% { translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .travel-mist-lane { animation: travel-breathe 9s ease-in-out infinite alternate; }
-  .travel-cloud, .travel-route, .travel-pin.is-active { animation: none; }
+  .travel-mist-lane, .travel-cloud, .travel-route, .travel-pin.is-active { animation: none; }
+  .travel-layer-base [filter*="-wobble"] { filter: none !important; }
   .travel-postcard, .travel-stamp, .travel-stamp-motif, .travel-map-tabs button, .travel-map-back { transition: none; }
 }
 @keyframes travel-breathe { from { opacity: .5; } to { opacity: 1; } }
@@ -657,6 +657,71 @@
 .travel-view-pill.is-on .travel-view-badge {
   background: rgba(255, 255, 255, 0.2);
   color: #FFFFFF;
+}
+
+.travel-weekend-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 48px;
+  margin: 0 0 16px;
+  padding: 11px 18px;
+  border-radius: 18px;
+  border: 1px solid rgba(37, 99, 235, 0.14);
+  background: linear-gradient(135deg, var(--tint-blue, #EDF4FF) 0%, #FFFFFF 68%);
+  box-shadow: var(--shadow);
+  color: var(--color-primary, #0F172A);
+  text-decoration: none;
+  transition: transform .18s var(--ease-spring, ease), box-shadow .18s ease, border-color .18s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .travel-weekend-banner:hover {
+    transform: translateY(-1px);
+    border-color: rgba(37, 99, 235, 0.26);
+    box-shadow: var(--shadow-hover);
+  }
+}
+.travel-weekend-banner-main {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  font-size: .9rem;
+  line-height: 1.55;
+}
+.travel-weekend-kicker {
+  font-family: var(--font-heading);
+  font-size: .84rem;
+  font-weight: 700;
+  color: #1D4ED8;
+}
+.travel-weekend-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1D4ED8;
+  font-size: .74rem;
+  font-weight: 700;
+}
+.travel-weekend-sep {
+  color: var(--color-muted, #526075);
+}
+.travel-weekend-summary {
+  color: var(--color-secondary, #334155);
+}
+.travel-weekend-cta {
+  flex: 0 0 auto;
+  font-family: var(--font-heading);
+  font-size: .86rem;
+  font-weight: 700;
+  color: #1D4ED8;
+  white-space: nowrap;
 }
 
 .travel-atlas-note {
