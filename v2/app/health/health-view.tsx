@@ -46,50 +46,32 @@ function AttLink({ a }: { a: Att }) {
 function AttViewer({ a, onClose }: { a: Att; onClose: () => void }) {
   const [zoom, setZoom] = useState(1);
   const [asFrame, setAsFrame] = useState(false);
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const zoomOut = useCallback(() => setZoom((z) => Math.max(1, +(z - 0.5).toFixed(1))), []);
   const zoomIn = useCallback(() => setZoom((z) => Math.min(5, +(z + 0.5).toFixed(1))), []);
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
-      if (!asFrame) {
-        if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomIn(); return; }
-        if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomOut(); return; }
-        if (e.key === "0") { e.preventDefault(); setZoom(1); return; }
-      }
-      if (e.key === "Tab" && dialogRef.current) {
-        const focusables = Array.from(dialogRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], iframe, [tabindex]:not([tabindex="-1"])'
-        ));
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey) {
-          if (!active || active === first || !dialogRef.current.contains(active)) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (!active || active === last || !dialogRef.current.contains(active)) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    addEventListener("keydown", key);
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
     back.current?.focus();
     return () => {
-      document.body.style.overflow = prev;
-      removeEventListener("keydown", key);
+      if (dialog?.open) dialog.close();
       previousFocus?.focus({ preventScroll: true });
     };
-  }, [onClose, asFrame, zoomIn, zoomOut]);
+  }, []);
+  useEffect(() => {
+    if (asFrame) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "+" || e.key === "=") { e.preventDefault(); zoomIn(); return; }
+      if (e.key === "-" || e.key === "_") { e.preventDefault(); zoomOut(); return; }
+      if (e.key === "0") { e.preventDefault(); setZoom(1); return; }
+    };
+    addEventListener("keydown", key);
+    return () => removeEventListener("keydown", key);
+  }, [asFrame, zoomIn, zoomOut]);
   const zoomPct = Math.round(zoom * 100);
-  return <div ref={dialogRef} className="hp-view" role="dialog" aria-modal="true" aria-label={`报告附件：${a.label}`}>
+  return <dialog ref={dialogRef} className="hp-view" aria-label={`报告附件：${a.label}`} onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <div className="hp-view-bar">
       <button type="button" className="hp-view-back" ref={back} data-act="att-back" onClick={onClose}><Icon kind="left" />返回</button>
       <span className="hp-view-t">{a.label}</span>
@@ -104,7 +86,7 @@ function AttViewer({ a, onClose }: { a: Att; onClose: () => void }) {
         : <img src={a.href} alt={a.label} style={{ width: `${zoom * 100}%` }} onError={() => setAsFrame(true)} />}
     </div>
     <div className="hp-view-foot"><a href={a.href} target="_blank" rel="noreferrer">在新窗口打开原件</a></div>
-  </div>;
+  </dialog>;
 }
 
 interface Bridge { id: string; b1: PageBand; b2: PageBand }
@@ -118,7 +100,7 @@ export function HealthView({ page }: { page: HealthPage }) {
     const pop = () => { if (!(history.state && history.state.hpAtt)) setAtt(null); };
     addEventListener("popstate", pop); return () => removeEventListener("popstate", pop);
   }, []);
-  return <AttCtx.Provider value={open}><div className="hp" aria-hidden={att ? true : undefined}>
+  return <AttCtx.Provider value={open}><div className="hp">
     <div className="hp-head"><h1 className="hp-h1">健康</h1><Link className="hp-btn" href="/health/record">＋ 记一笔</Link></div>
     <JumpBar />
     <section className="hp-part" id="hp-s1" aria-labelledby="hp-t1">
@@ -135,8 +117,26 @@ export function HealthView({ page }: { page: HealthPage }) {
 function JumpBar() {
   const [cur, setCur] = useState("hp-s1");
   useEffect(() => {
-    const on = () => { const y = innerHeight * 0.35; let c = "hp-s1"; for (const id of ["hp-s1", "hp-s2", "hp-s3"]) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < y) c = id; } setCur(c); };
-    addEventListener("scroll", on, { passive: true }); return () => removeEventListener("scroll", on);
+    let rafId: number | null = null;
+    const measure = () => {
+      rafId = null;
+      const y = innerHeight * 0.35;
+      let c = "hp-s1";
+      for (const id of ["hp-s1", "hp-s2", "hp-s3"]) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top < y) c = id;
+      }
+      setCur(c);
+    };
+    const on = () => {
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(measure);
+    };
+    addEventListener("scroll", on, { passive: true });
+    return () => {
+      removeEventListener("scroll", on);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, []);
   return <nav className="hp-jump" aria-label="健康页三个部分">
     {([["hp-s1", "健康时间轴"], ["hp-s2", "病程分析"], ["hp-s3", "观察与护理"]] as const).map(([id, l]) =>
@@ -348,12 +348,16 @@ function Coverage({ page }: { page: HealthPage }) {
   const c = page.coverage; const ex = Object.entries(c.excluded).filter(([, n]) => n > 0);
   if (!c.total) return null;
   return <details className="hp-cov"><summary>哪些微信记录显示在时间轴上<Xp /></summary>
-    <table><tbody>
-      <tr><td>已归入病程</td><td>{c.shownAttached}</td></tr>
-      <tr><td>已确认是孩子、但还没归入病程</td><td>{c.shownUnattached}</td></tr>
-      <tr><td>候选或同期背景（不计入病程）</td><td>{c.shownCandidate}</td></tr>
-      {ex.map(([why, n]) => <tr key={why}><td>没有显示：{why}</td><td>{n}</td></tr>)}
-    </tbody></table></details>;
+    <table>
+      <caption className="visually-hidden">微信记录在时间轴上的显示分类统计</caption>
+      <thead><tr><th scope="col">分类</th><th scope="col">条数</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">已归入病程</th><td>{c.shownAttached}</td></tr>
+        <tr><th scope="row">已确认是孩子、但还没归入病程</th><td>{c.shownUnattached}</td></tr>
+        <tr><th scope="row">候选或同期背景（不计入病程）</th><td>{c.shownCandidate}</td></tr>
+        {ex.map(([why, n]) => <tr key={why}><th scope="row">没有显示：{why}</th><td>{n}</td></tr>)}
+      </tbody>
+    </table></details>;
 }
 
 function Episode({ e }: { e: PageEpisode }) {

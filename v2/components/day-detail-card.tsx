@@ -25,6 +25,21 @@ function groupAspectOf(photos: readonly GalleryPhoto[]): "landscape" | "square" 
   return "portrait";
 }
 
+const FRAME_BUTTON_STYLE: CSSProperties = {
+  padding: 0,
+  border: 0,
+  font: "inherit",
+  color: "inherit",
+  textAlign: "inherit",
+  appearance: "none",
+  cursor: "zoom-in",
+};
+
+const GRID_FRAME_BUTTON_STYLE: CSSProperties = {
+  ...FRAME_BUTTON_STYLE,
+  display: "block",
+};
+
 function InlineStillFigure({
   photo,
   viewerNumber,
@@ -49,19 +64,13 @@ function InlineStillFigure({
   if (single) {
     return (
       <figure className="day-inline-figure day-inline-figure--single" style={ratioStyleOf(photo)}>
-        <div
+        <button
+          type="button"
           className="day-inline-frame day-inline-frame--natural"
+          style={FRAME_BUTTON_STYLE}
           data-media-id={photo.id}
-          role="button"
-          tabIndex={0}
           aria-label={label}
           onClick={() => onOpen(photo.id)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onOpen(photo.id);
-            }
-          }}
         >
           <Image
             key={src}
@@ -73,7 +82,7 @@ function InlineStillFigure({
             unoptimized
             className="day-inline-img-natural"
           />
-        </div>
+        </button>
         {photo.caption ? <figcaption className="day-media-caption">{photo.caption}</figcaption> : null}
       </figure>
     );
@@ -81,19 +90,13 @@ function InlineStillFigure({
 
   return (
     <figure className={`day-inline-figure${leadInTrio ? " day-inline-figure--trio-lead" : ""}`} style={ratioStyleOf(photo)}>
-      <div
+      <button
+        type="button"
         className="day-inline-frame"
+        style={GRID_FRAME_BUTTON_STYLE}
         data-media-id={photo.id}
-        role="button"
-        tabIndex={0}
         aria-label={label}
         onClick={() => onOpen(photo.id)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            onOpen(photo.id);
-          }
-        }}
       >
         <Image
           key={src}
@@ -107,7 +110,7 @@ function InlineStillFigure({
             if (!useFull) setUseFull(true);
           }}
         />
-      </div>
+      </button>
       {photo.caption ? <figcaption className="day-media-caption">{photo.caption}</figcaption> : null}
     </figure>
   );
@@ -130,7 +133,7 @@ function InlineMediaGroup({
       return (
         <div className="day-inline-media day-inline-media--1">
           <figure className="day-inline-figure day-inline-figure--single day-inline-video" data-media-id={item.id} style={videoFrameStyle(item)}>
-            <VideoPlayer mediaId={item.id} alt={item.alt} durationSeconds={item.durationSeconds} />
+            <VideoPlayer mediaId={item.id} alt={item.alt} durationSeconds={item.durationSeconds} width={item.width} height={item.height} />
             {item.caption ? <figcaption className="day-media-caption">{item.caption}</figcaption> : null}
           </figure>
         </div>
@@ -165,7 +168,7 @@ function InlineMediaGroup({
               data-media-id={item.id}
               style={videoFrameStyle(item)}
             >
-              <VideoPlayer mediaId={item.id} alt={item.alt} durationSeconds={item.durationSeconds} />
+              <VideoPlayer mediaId={item.id} alt={item.alt} durationSeconds={item.durationSeconds} width={item.width} height={item.height} />
               {item.caption ? <figcaption className="day-media-caption">{item.caption}</figcaption> : null}
             </figure>
           );
@@ -253,19 +256,13 @@ export function DayDetailCard({
       <div className={mastheadClass}>
         {hero ? (
           <figure className={`day-hero day-hero--${heroOrientation}`} style={ratioStyleOf(hero)}>
-            <div
+            <button
+              type="button"
               className="day-hero-frame"
+              style={FRAME_BUTTON_STYLE}
               data-media-id={hero.id}
-              role="button"
-              tabIndex={0}
               aria-label={heroAriaLabel}
               onClick={() => openPhoto(hero.id)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  openPhoto(hero.id);
-                }
-              }}
             >
               <Image
                 src={hero.src}
@@ -289,7 +286,7 @@ export function DayDetailCard({
                   }
                 }}
               />
-            </div>
+            </button>
             {hero.caption ? <figcaption className="day-media-caption day-hero-caption">{hero.caption}</figcaption> : null}
           </figure>
         ) : null}

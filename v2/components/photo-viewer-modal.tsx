@@ -72,18 +72,15 @@ export function ViewerModal({
     const previousFocus = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
     closingRef.current = false;
-    dialog?.showModal();
+    if (dialog && !dialog.open) dialog.showModal();
     const reel = reelRef.current;
     if (reel) reel.scrollTo({ left: startIndex * reel.offsetWidth, behavior: "instant" as ScrollBehavior });
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     history.pushState({ nianPhotoViewer: true }, "");
     const handlePop = () => onClose();
     window.addEventListener("popstate", handlePop);
     return () => {
-      document.body.style.overflow = prevOverflow;
       window.removeEventListener("popstate", handlePop);
-      dialog?.close();
+      if (dialog?.open) dialog.close();
       previousFocus?.focus({ preventScroll: true });
     };
   }, [startIndex, onClose]);
@@ -186,22 +183,22 @@ export function ViewerModal({
     <dialog
       ref={dialogRef}
       className="photo-viewer"
-      aria-modal="true"
       aria-label="照片查看器"
-      onClick={(event) => { if (event.target === dialogRef.current) closeViaUI(); }}
+      {...({ closedby: "any" } as Record<string, string>)}
+      onClick={(event) => {
+        const dialog = dialogRef.current;
+        if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+        if (event.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const clickedOutside =
+          event.clientX < rect.left ||
+          event.clientX > rect.right ||
+          event.clientY < rect.top ||
+          event.clientY > rect.bottom;
+        if (clickedOutside) closeViaUI();
+      }}
       onCancel={(event) => { event.preventDefault(); closeViaUI(); }}
     >
-      <style>{`
-        .photo-viewer .viewer-zoom-group { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
-        .photo-viewer .viewer-zoom-group .viewer-zoom { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
-        .photo-viewer .viewer-zoom-group .viewer-zoom:disabled { opacity: 0.42; cursor: default; }
-        .photo-viewer .viewer-zoom-group .viewer-zoom:focus-visible,
-        .photo-viewer .viewer-close:focus-visible,
-        .photo-viewer .viewer-nav button:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; }
-        .photo-viewer .viewer-slide-zoomed { touch-action: none; cursor: grab; }
-        .photo-viewer .viewer-slide-dragging { cursor: grabbing; }
-        .photo-viewer .viewer-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-      `}</style>
       <header className="viewer-header">
         <button type="button" className="viewer-close" onClick={closeViaUI} aria-label="关闭" autoFocus>✕</button>
         <p className="viewer-caption">

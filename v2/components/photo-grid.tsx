@@ -50,7 +50,7 @@ function Cell({
   if (isVideo && !onMore) {
     return (
       <figure className={`${cls} pg-cell-video`} data-media-id={photo.id} style={alone ? videoFrameStyle(photo) : undefined}>
-        <VideoPlayer mediaId={photo.id} alt={photo.alt} durationSeconds={photo.durationSeconds} />
+        <VideoPlayer mediaId={photo.id} alt={photo.alt} durationSeconds={photo.durationSeconds} width={photo.width} height={photo.height} lazy={!priority} />
       </figure>
     );
   }

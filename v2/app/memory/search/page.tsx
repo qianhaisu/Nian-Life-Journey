@@ -45,10 +45,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const href = (page: number) => `/memory/search?${new URLSearchParams({ q: query, page: String(page) })}`;
   return <div className="life-reading reading-wrap">
     <header className="life-masthead"><Link className="back-link" href="/memory">← 回到记忆</Link><h1>找一段往事</h1></header>
-    <form action="/memory/search" className="archive-search" method="get">
-      <label htmlFor="archive-query">想起哪件事、哪句话，或哪一年哪一月？</label>
-      <div><input id="archive-query" name="q" type="search" maxLength={100} defaultValue={query} placeholder="比如：外婆、2024、2025年3月、第一次说打开" /><button type="submit">找找</button></div>
-    </form>
+    <search>
+      <form action="/memory/search" className="archive-search" method="get">
+        <label htmlFor="archive-query">想起哪件事、哪句话，或哪一年哪一月？</label>
+        <div><input id="archive-query" name="q" type="search" maxLength={100} defaultValue={query} placeholder="比如：外婆、2024、2025年3月、第一次说打开" /><button type="submit">找找</button></div>
+      </form>
+    </search>
     {!query ? <div className="search-suggestions"><p>也可以从这些往事或年月找起</p>{suggestions.map(text => <Link href={`/memory/search?${new URLSearchParams({ q: text })}`} prefetch={false} key={text}>{text} →</Link>)}</div> : <>
       <p className="life-note">
         {resolved.dateQuery

@@ -370,7 +370,7 @@ function Sheet({ id, onClose, onLost, say, onChanged }: { id: string; onClose: (
   // The in-flight action (correct / overwrite / void / restore) is frozen with its request ID: if the outcome is unknown, a retry
   // replays exactly this request (the server answers "already applied" instead of applying it twice).
   const pending = useRef<{ tag: string; path: string; body: Record<string, unknown> } | null>(null);
-  const sheetRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDialogElement>(null);
   const [uncertain, setUncertain] = useState(false);
   const [conflict, setConflict] = useState<Detail | null>(null); const [needsConfirm, setNeedsConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -387,38 +387,13 @@ function Sheet({ id, onClose, onLost, say, onChanged }: { id: string; onClose: (
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
-    sheetRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { e.preventDefault(); onClose(); return; }
-      if (e.key === "Tab" && sheetRef.current) {
-        const focusables = Array.from(sheetRef.current.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        ));
-        if (focusables.length === 0) {
-          e.preventDefault();
-          sheetRef.current.focus();
-          return;
-        }
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement as HTMLElement | null;
-        if (e.shiftKey) {
-          if (!active || active === first || active === sheetRef.current || !sheetRef.current.contains(active)) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else if (!active || active === last || !sheetRef.current.contains(active)) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    window.addEventListener("keydown", onKey);
+    const dialog = sheetRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
     return () => {
-      window.removeEventListener("keydown", onKey);
+      if (dialog?.open) dialog.close();
       previousFocus?.focus({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
 
   const rec = d?.record;
 
@@ -448,9 +423,26 @@ function Sheet({ id, onClose, onLost, say, onChanged }: { id: string; onClose: (
   const giveUp = () => { pending.current = null; setUncertain(false); setMsg("已放弃上一次操作。请先看一下记录现在的样子再决定；如果它其实已经生效，再改会提示“刚刚被改过”，不会覆盖。"); };
 
   return (
-    <div className="sheet-wrap" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={sheetRef} tabIndex={-1} className="sheet" role="dialog" aria-modal="true" aria-label={edit ? "更正" : "记录详情"}>
-        <div className="grab" />
+    <dialog
+      ref={sheetRef}
+      className="sheet"
+      aria-label={edit ? "更正" : "记录详情"}
+      {...({ closedby: "any" } as Record<string, string>)}
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      onClick={(e) => {
+        const dialog = sheetRef.current;
+        if (!dialog || "closedBy" in HTMLDialogElement.prototype) return;
+        if (e.target !== dialog) return;
+        const rect = dialog.getBoundingClientRect();
+        const clickedOutside =
+          e.clientX < rect.left ||
+          e.clientX > rect.right ||
+          e.clientY < rect.top ||
+          e.clientY > rect.bottom;
+        if (clickedOutside) onClose();
+      }}
+    >
+      <div className="grab" />
         {!rec ? <><p className="hint" role={msg ? "alert" : undefined}>{msg || "读取中…"}</p><div className="actions">{msg ? <button type="button" className="btn sec" onClick={loadDetail}>重试</button> : null}<button type="button" className="btn sec" onClick={onClose}>关闭</button></div></> : edit ? (
           <>
             <h2>更正</h2><p className="hint">改的地方会写进历史，原来的内容不会丢。取消一个选项只表示“不记”，不会变成“没有”或“正常”。</p>
@@ -500,8 +492,7 @@ function Sheet({ id, onClose, onLost, say, onChanged }: { id: string; onClose: (
             </div>
           </>
         )}
-      </div>
-    </div>
+    </dialog>
   );
 }
 const show = (v: unknown): string => (v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length) ? "未记录" : v === true ? "有" : v === "not_child" ? "已撤销归属" : v === "child" ? "归属张年" : Array.isArray(v) ? v.join("、") : typeof v === "object" ? Object.values(v as object).join(" ") : String(v));

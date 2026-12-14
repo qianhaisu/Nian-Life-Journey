@@ -49,6 +49,7 @@
   font-size: .74rem;
   font-weight: 700;
   letter-spacing: .02em;
+  text-box: trim-both cap alphabetic;
 }
 .travel-age { white-space: nowrap; color: var(--color-muted, #526075); font-weight: 600; }
 .travel-places { margin: 0; color: var(--color-muted, #526075); font-size: .92rem; font-weight: 500; }
@@ -79,6 +80,7 @@
   font-size: .9rem;
   font-weight: 600;
   letter-spacing: 0;
+  text-box: trim-both cap alphabetic;
   cursor: pointer;
   transition: background-color .2s var(--ease-spring, ease), color .2s ease, box-shadow .2s ease;
 }
@@ -95,6 +97,7 @@
   padding: clamp(12px, 2.5vw, 20px);
   border: 5px solid var(--color-surface, #FFFFFF);
   border-radius: 26px;
+  corner-shape: squircle;
   background-color: #E6F2FA;
   background-image:
     radial-gradient(120% 80% at 28% 12%, rgba(255, 255, 255, 0.72), transparent 62%),
@@ -131,6 +134,7 @@
   font-family: var(--font-heading);
   font-size: .86rem;
   font-weight: 700;
+  text-box: trim-both cap alphabetic;
   box-shadow: var(--shadow);
   cursor: pointer;
   transition: transform .18s var(--ease-spring, ease), background-color .18s ease;
@@ -194,6 +198,29 @@
   scrollbar-width: none;
 }
 .travel-postcards::-webkit-scrollbar { display: none; }
+@supports (animation-timeline: scroll(self inline)) {
+  .travel-postcards:not(.travel-postcards--grid) {
+    --fade-size: 2.25rem;
+    --fade-dir: right;
+    --fade-start-pos: 0;
+    --fade-end-pos: 100%;
+    scroll-padding-inline: var(--fade-size);
+    mask:
+      linear-gradient(black, black) no-clip subtract,
+      linear-gradient(to var(--fade-dir), black, transparent) var(--fade-start-pos) 0 / var(--fade-start) 100% no-repeat no-clip,
+      linear-gradient(to var(--fade-dir), transparent, black) var(--fade-end-pos) 0 / var(--fade-end) 100% no-repeat no-clip;
+    animation: travel-fade-start linear both, travel-fade-end linear both;
+    animation-timeline: scroll(self inline);
+    animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
+  }
+  .travel-postcards:not(.travel-postcards--grid):dir(rtl) {
+    --fade-dir: left;
+    --fade-start-pos: 100%;
+    --fade-end-pos: 0;
+  }
+}
+@keyframes travel-fade-start { to { --fade-start: var(--fade-size); } }
+@keyframes travel-fade-end { from { --fade-end: var(--fade-size); } }
 @media (min-width: 720px) { .travel-postcards { grid-auto-columns: minmax(220px, 31.5%); } }
 .travel-postcards li { scroll-snap-align: start; }
 
@@ -204,6 +231,7 @@
   padding: 12px 12px 16px;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06));
   border-radius: var(--r-card, 24px);
+  corner-shape: squircle;
   background: var(--color-surface, #FFFFFF);
   box-shadow: var(--shadow);
   transition: translate .26s var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow .26s ease;
@@ -219,9 +247,10 @@
   aspect-ratio: 1;
   overflow: visible;
   border-radius: 12px;
+  corner-shape: squircle;
   background: var(--card-soft, #EEF2F8);
 }
-.travel-postcard-photo > .photo { border-radius: 12px; overflow: hidden; }
+.travel-postcard-photo > .photo { border-radius: 12px; corner-shape: squircle; overflow: hidden; }
 .travel-postcard-photo .photo-crop { position: absolute; inset: 0; margin: 0; }
 .travel-postcard-photo .photo-crop img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 
@@ -235,6 +264,7 @@
   aspect-ratio: 1;
   padding: 4px 4px 10px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: #FFFFFF;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06));
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.14);
@@ -247,7 +277,7 @@
 .travel-postcard--text {
   align-content: start;
   padding: 20px 16px 18px;
-  background: linear-gradient(155deg, var(--tint-blue, #EDF4FF) 0%, #FFFFFF 68%);
+  background: linear-gradient(155deg var(--in-oklab), var(--tint-blue, #EDF4FF) 0%, #FFFFFF 68%);
 }
 .travel-postcard-body .travel-tag { justify-self: start; }
 .travel-postcards li:nth-child(even) .travel-postcard-body .travel-tag {
@@ -450,6 +480,7 @@
   margin-top: 32px;
   padding: 8px 18px;
   border-radius: var(--r-card, 24px);
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06));
   background: var(--color-surface, #FFFFFF);
   box-shadow: var(--shadow);
@@ -495,6 +526,7 @@
   overflow: hidden;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06));
   border-radius: 26px;
+  corner-shape: squircle;
   background: var(--color-surface, #FFFFFF);
   box-shadow: var(--shadow);
   transition: translate .26s var(--ease-spring, cubic-bezier(0.22, 1, 0.36, 1)), box-shadow .26s ease;
@@ -504,7 +536,7 @@
 .travel-featured-photo .photo-crop { position: absolute; inset: 0; margin: 0; border-radius: 0; }
 .travel-featured-photo .photo-crop img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 .travel-featured-body { display: grid; align-content: center; gap: 8px; padding: clamp(18px, 3vw, 30px); }
-.travel-featured-kicker { justify-self: start; padding: 3px 11px; border-radius: 999px; background: var(--tint-blue, #EDF4FF); color: #1D4ED8; font-size: .74rem; font-weight: 700; letter-spacing: .02em; }
+.travel-featured-kicker { justify-self: start; padding: 3px 11px; border-radius: 999px; background: var(--tint-blue, #EDF4FF); color: #1D4ED8; font-size: .74rem; font-weight: 700; letter-spacing: .02em; text-box: trim-both cap alphabetic; }
 .travel-featured-body strong { font-family: var(--font-heading); font-size: clamp(1.4rem, 3.4vw, 1.9rem); line-height: 1.22; letter-spacing: -0.02em; color: var(--color-primary, #0F172A); }
 .travel-featured-when { color: #1D4ED8; font-size: .86rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .travel-featured-summary {
@@ -522,6 +554,7 @@
   padding: 4px 18px;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06));
   border-radius: var(--r-card, 24px);
+  corner-shape: squircle;
   background: var(--color-surface, #FFFFFF);
   box-shadow: var(--shadow);
 }
@@ -543,7 +576,7 @@
 .travel-essay-media--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .travel-essay-media--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .travel-essay-figure { margin: 0; }
-.travel-essay-figure .photo { border-radius: 16px; overflow: hidden; background: var(--card-soft, #EEF2F8); }
+.travel-essay-figure .photo { border-radius: 16px; corner-shape: squircle; overflow: hidden; background: var(--card-soft, #EEF2F8); }
 .travel-essay-media--1 .travel-essay-figure .photo { max-width: 100%; }
 .travel-essay-media--2 .photo-crop, .travel-essay-media--3 .photo-crop { aspect-ratio: 4 / 5; margin: 0; }
 .travel-essay-media--2 .photo-crop img, .travel-essay-media--3 .photo-crop img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
@@ -554,12 +587,12 @@
 .travel-day-card {
   display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 12px;
   min-height: 76px; height: 100%; padding: 8px; border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06));
-  border-radius: 18px; background: var(--color-surface, #FFFFFF); box-shadow: var(--shadow);
+  border-radius: 18px; corner-shape: squircle; background: var(--color-surface, #FFFFFF); box-shadow: var(--shadow);
   transition: translate .22s var(--ease-spring, ease), box-shadow .22s ease;
 }
 .travel-day-card--text { grid-template-columns: minmax(0, 1fr); padding: 14px 16px; }
 @media (hover: hover) { .travel-day-card:hover { translate: 0 -2px; box-shadow: var(--shadow-hover); } }
-.travel-day-thumb { position: relative; display: block; width: 76px; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--card-soft, #EEF2F8); }
+.travel-day-thumb { position: relative; display: block; width: 76px; aspect-ratio: 1; border-radius: 10px; corner-shape: squircle; overflow: hidden; background: var(--card-soft, #EEF2F8); }
 .travel-day-thumb .photo-crop { position: absolute; inset: 0; margin: 0; }
 .travel-day-thumb .photo-crop img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 35%; }
 .travel-day-body { display: grid; gap: 3px; min-width: 0; }
@@ -573,14 +606,14 @@
 .travel-neighbors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: clamp(28px, 5vw, 48px); }
 .travel-neighbor {
   display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 10px 14px;
-  border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06)); border-radius: 20px;
+  border: 1px solid var(--hairline, rgba(15, 23, 42, 0.06)); border-radius: 20px; corner-shape: squircle;
   background: var(--color-surface, #FFFFFF); box-shadow: var(--shadow);
   transition: translate .22s var(--ease-spring, ease), box-shadow .22s ease;
 }
 .travel-neighbor.is-empty { visibility: hidden; box-shadow: none; border: 0; }
 .travel-neighbor--next { flex-direction: row-reverse; text-align: right; }
 @media (hover: hover) { a.travel-neighbor:hover { translate: 0 -2px; box-shadow: var(--shadow-hover); } }
-.travel-neighbor-photo { flex: none; position: relative; width: 56px; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--card-soft, #EEF2F8); }
+.travel-neighbor-photo { flex: none; position: relative; width: 56px; aspect-ratio: 1; border-radius: 10px; corner-shape: squircle; overflow: hidden; background: var(--card-soft, #EEF2F8); }
 .travel-neighbor-photo .photo-crop { position: absolute; inset: 0; margin: 0; }
 .travel-neighbor-photo .photo-crop img { width: 100%; height: 100%; object-fit: cover; }
 .travel-neighbor-body { display: grid; gap: 2px; min-width: 0; }
@@ -635,6 +668,7 @@
   font-family: var(--font-heading);
   font-size: .92rem;
   font-weight: 600;
+  text-box: trim-both cap alphabetic;
   text-decoration: none;
   transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
 }
@@ -653,6 +687,7 @@
   color: #1D4ED8;
   font-size: .74rem;
   font-weight: 700;
+  text-box: trim-both cap alphabetic;
 }
 .travel-view-pill.is-on .travel-view-badge {
   background: rgba(255, 255, 255, 0.2);
@@ -669,8 +704,9 @@
   margin: 0 0 16px;
   padding: 11px 18px;
   border-radius: 18px;
+  corner-shape: squircle;
   border: 1px solid rgba(37, 99, 235, 0.14);
-  background: linear-gradient(135deg, var(--tint-blue, #EDF4FF) 0%, #FFFFFF 68%);
+  background: linear-gradient(135deg var(--in-oklab), var(--tint-blue, #EDF4FF) 0%, #FFFFFF 68%);
   box-shadow: var(--shadow);
   color: var(--color-primary, #0F172A);
   text-decoration: none;
@@ -708,6 +744,7 @@
   color: #1D4ED8;
   font-size: .74rem;
   font-weight: 700;
+  text-box: trim-both cap alphabetic;
 }
 .travel-weekend-sep {
   color: var(--color-muted, #526075);
@@ -728,6 +765,7 @@
   margin: 0;
   padding: 10px 16px;
   border-radius: 16px;
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.07));
   background: rgba(255, 255, 255, 0.78);
   font-size: .88rem;
@@ -749,6 +787,7 @@
   gap: 12px 18px;
   padding: 16px 20px;
   border-radius: var(--r-card, 24px);
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.08));
   background: #FFFFFF;
   box-shadow: var(--shadow);
@@ -793,6 +832,7 @@
   gap: 10px;
   padding: 14px 18px;
   border-radius: var(--r-card, 24px);
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.08));
   background: #FFFFFF;
   box-shadow: var(--shadow);
@@ -808,6 +848,7 @@
   gap: 10px;
   padding: 10px 12px;
   border-radius: 16px;
+  corner-shape: squircle;
   background: #F8FAFC;
   border: 1px solid rgba(15, 23, 42, 0.05);
 }
@@ -819,6 +860,7 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
+  corner-shape: squircle;
   background: var(--tint-blue, #EDF4FF);
   color: #1D4ED8;
 }
@@ -883,6 +925,7 @@
   font-size: .75rem;
   font-weight: 700;
   line-height: 1.25;
+  text-box: trim-both cap alphabetic;
 }
 .wp-badge--blue { background: var(--tint-blue, #EDF4FF); color: #1D4ED8; }
 .wp-badge--amber { background: var(--tint-peach, #FFF4EE); color: #9A3412; }
@@ -904,6 +947,7 @@
   font-family: var(--font-heading);
   font-size: .88rem;
   font-weight: 600;
+  text-box: trim-both cap alphabetic;
   text-decoration: none;
   cursor: pointer;
   transition: transform .16s var(--ease-spring, ease), background-color .16s ease, box-shadow .16s ease;
@@ -937,6 +981,7 @@
   grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
   overflow: hidden;
   border-radius: 26px;
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.08));
   background: #FFFFFF;
   box-shadow: var(--shadow);
@@ -1029,6 +1074,7 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: var(--r-card, 24px);
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.08));
   background: #FFFFFF;
   box-shadow: var(--shadow);
@@ -1077,12 +1123,13 @@
   gap: 14px;
   padding: clamp(18px, 2.8vw, 24px);
   border-radius: var(--r-card, 24px);
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.08));
   background: #FFFFFF;
   box-shadow: var(--shadow);
 }
 .wp-panel--mint {
-  background: linear-gradient(180deg, #F3FCF8 0%, #FFFFFF 100%);
+  background: linear-gradient(180deg var(--in-oklab), #F3FCF8 0%, #FFFFFF 100%);
   border-color: rgba(4, 120, 87, 0.16);
 }
 .wp-panel-head {
@@ -1114,6 +1161,7 @@
   gap: 6px;
   padding: 14px 16px;
   border-radius: 18px;
+  corner-shape: squircle;
   background: #FFFFFF;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.07));
 }
@@ -1157,6 +1205,7 @@
   color: var(--color-primary, #0F172A);
   font-size: .84rem;
   font-weight: 600;
+  text-box: trim-both cap alphabetic;
   text-decoration: none;
 }
 
@@ -1175,6 +1224,7 @@
   font-family: var(--font-heading);
   font-size: .84rem;
   font-weight: 600;
+  text-box: trim-both cap alphabetic;
   cursor: pointer;
 }
 .wp-filter-btn.is-on {
@@ -1193,6 +1243,7 @@
   flex-direction: column;
   overflow: hidden;
   border-radius: 20px;
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.08));
   background: #FAFBFD;
 }
@@ -1317,6 +1368,7 @@
 .wp-nogo-details {
   padding: 12px 18px;
   border-radius: 20px;
+  corner-shape: squircle;
   border: 1px solid var(--hairline, rgba(15, 23, 42, 0.08));
   background: #FFFFFF;
   box-shadow: var(--shadow);
@@ -1389,6 +1441,7 @@
   font-family: var(--font-heading);
   font-size: .84rem;
   font-weight: 600;
+  text-box: trim-both cap alphabetic;
   cursor: pointer;
 }
 .wp-tag-pill.is-on {

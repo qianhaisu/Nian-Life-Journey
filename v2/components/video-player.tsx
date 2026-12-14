@@ -79,18 +79,50 @@ export async function requestFullscreen(frame: unknown, video: unknown): Promise
   return false;
 }
 
+const DEFAULT_VIDEO_WIDTH = 640;
+const DEFAULT_VIDEO_HEIGHT = 360;
+
+function resolveVideoDimensions(width?: number | null, height?: number | null): { width: number; height: number } {
+  const validW = typeof width === "number" && Number.isFinite(width) && width > 0 ? Math.round(width) : 0;
+  const validH = typeof height === "number" && Number.isFinite(height) && height > 0 ? Math.round(height) : 0;
+  if (validW > 0 && validH > 0) return { width: validW, height: validH };
+  return { width: DEFAULT_VIDEO_WIDTH, height: DEFAULT_VIDEO_HEIGHT };
+}
+
+function supportsNativeVideoLoading(): boolean {
+  return typeof HTMLMediaElement !== "undefined" && "loading" in HTMLMediaElement.prototype;
+}
+
+type VideoPlayerProps = {
+  mediaId: string;
+  alt: string;
+  durationSeconds?: number | null;
+  width?: number | null;
+  height?: number | null;
+  lazy?: boolean;
+};
+
 // Keyed on the clip's id, so a frame that is handed a different clip gets a different element
 // rather than a reused one. The alternative — keeping the element and calling load() — leaves the
 // old resource's in-flight callbacks alive to land on the new clip, and 「这段视频暂时打不开」 from
 // a clip that is no longer on screen would be a lie about the one that is. Remounting throws both
 // the element and the state away together, which is the version with nothing left to get wrong.
-export function VideoPlayer(props: { mediaId: string; alt: string; durationSeconds?: number | null }) {
+export function VideoPlayer(props: VideoPlayerProps) {
   return <PlayableClip key={props.mediaId} {...props} />;
 }
 
-function PlayableClip({ mediaId, alt, durationSeconds }: { mediaId: string; alt: string; durationSeconds?: number | null }) {
+function PlayableClip({ mediaId, alt, durationSeconds, width, height, lazy = true }: VideoPlayerProps) {
   const ref = useRef<HTMLVideoElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
+  const { width: videoWidth, height: videoHeight } = resolveVideoDimensions(width, height);
+  // Server-rendered HTML keeps the poster attribute so non-JS clients and SSR remain safe.
+  // On browsers without native HTMLMediaElement.prototype.loading (e.g. iOS Safari / WeChat
+  // WebView), offscreen lazy clips defer setting poster until they approach the viewport.
+  const [posterReady, setPosterReady] = useState<boolean>(() => {
+    if (!lazy || typeof window === "undefined") return true;
+    if (supportsNativeVideoLoading()) return true;
+    return typeof IntersectionObserver === "undefined";
+  });
   // Set only when a fullscreen request was refused, so the reader is offered the button again
   // instead of being left wondering why nothing filled the screen. Playback is never blocked on it.
   const [fullscreenRefused, setFullscreenRefused] = useState(false);
@@ -117,6 +149,30 @@ function PlayableClip({ mediaId, alt, durationSeconds }: { mediaId: string; alt:
     else if (!video.paused) setPlaying(true);
   }, [mediaId]);
 
+  useEffect(() => {
+    if (!lazy || posterReady) return;
+    if (supportsNativeVideoLoading() || typeof IntersectionObserver === "undefined") {
+      setPosterReady(true);
+      return;
+    }
+    const target = frameRef.current ?? ref.current;
+    if (!target) {
+      setPosterReady(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setPosterReady(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "250px 0px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [lazy, posterReady]);
+
   // A candidate source failing is not yet the element giving up — there could be another one — so
   // the verdict is taken once resource selection has settled rather than on the spot.
   const handleSourceError = useCallback(() => {
@@ -128,6 +184,7 @@ function PlayableClip({ mediaId, alt, durationSeconds }: { mediaId: string; alt:
     // The button sits over the picture. Chrome also plays and pauses on a click on the video
     // itself, so without this a click could start the clip and stop it again in the same gesture.
     event.stopPropagation();
+    setPosterReady(true);
     const video = ref.current;
     if (!video) return;
     // Both requests are made inside this handler, while the user's gesture is still live. Play is
@@ -159,10 +216,14 @@ function PlayableClip({ mediaId, alt, durationSeconds }: { mediaId: string; alt:
       <video
         ref={ref}
         className="video-player"
+        width={videoWidth}
+        height={videoHeight}
         controls={hasStarted}
         preload={posterSrc ? "none" : "metadata"}
         playsInline
-        poster={posterSrc}
+        poster={posterReady ? posterSrc : undefined}
+        suppressHydrationWarning
+        {...(lazy ? ({ loading: "lazy" } as Record<string, string>) : {})}
         aria-label={alt}
         data-duration={durationSeconds ?? undefined}
         onPlay={() => { setPlaying(true); setHasStarted(true); }}

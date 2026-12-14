@@ -204,7 +204,7 @@ function MemoryPreview({
                 height={slide.media.height || 3}
                 sizes="(max-width: 899px) 96vw, 580px"
                 priority={i === memory.coverIndex}
-                fetchPriority={i === memory.coverIndex ? "high" : undefined}
+                fetchPriority={i === memory.coverIndex ? "high" : "low"}
                 unoptimized
                 aria-hidden={i !== index}
               />

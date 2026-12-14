@@ -101,7 +101,7 @@ export function PhotoGallery({
     <>
       {heroPhoto && isVideo(heroPhoto) ? (
         <figure className={`photo photo-video photo-${orientationOf(heroPhoto)} ${heroClassName}`.trim()} style={videoFrameStyle(heroPhoto)}>
-          <VideoPlayer mediaId={heroPhoto.id} alt={heroPhoto.alt} durationSeconds={heroPhoto.durationSeconds} />
+          <VideoPlayer mediaId={heroPhoto.id} alt={heroPhoto.alt} durationSeconds={heroPhoto.durationSeconds} width={heroPhoto.width} height={heroPhoto.height} lazy={!priority} />
         </figure>
       ) : null}
 
@@ -126,7 +126,7 @@ export function PhotoGallery({
             if (isVideo(photo)) {
               return (
                 <figure key={photo.id} className={`photo photo-video photo-${orientationOf(photo)}`} style={videoFrameStyle(photo)}>
-                  <VideoPlayer mediaId={photo.id} alt={photo.alt} durationSeconds={photo.durationSeconds} />
+                  <VideoPlayer mediaId={photo.id} alt={photo.alt} durationSeconds={photo.durationSeconds} width={photo.width} height={photo.height} />
                 </figure>
               );
             }
