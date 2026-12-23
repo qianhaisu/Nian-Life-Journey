@@ -24,7 +24,7 @@ import { syncTrips } from "./sync";
 import sceneryFile from "./scenery.json";
 import curationFile from "./curation.json";
 import { buildTripMemory } from "./memory";
-import { tripEssay, type TripEssay } from "./essay";
+import { mergeTravelEssays, tripEssay, type TripEssay } from "./essay";
 import type { HomeMemory } from "@/lib/home-memory";
 
 // 旅程照片精选（scripts/editor/travel-curate.mjs）：有精选的旅程，每天的照片按它来，不再用日页首屏那一组。
@@ -422,7 +422,7 @@ export async function readTrip(id: string): Promise<TripReadingData | null> {
   }
   const cover = pickTripCover(trip, effectivePools, scores, siblingUsedCoverIds);
   const memoryDays = hasOwnPhotos ? days : [...days, ...fallbackTripDays];
-  const essay = tripEssay(trip);
+  const essay = tripEssay(trip, mergeTravelEssays(editedMonths));
   const essayMedia = resolveEssayPhotos(essay, (ids) => photosOf(ids, trip.title));
   const neighborOf = (t: Trip | undefined): TripNeighbor | undefined => {
     if (!t) return undefined;

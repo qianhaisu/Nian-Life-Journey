@@ -703,9 +703,9 @@ async function queryExistingRdsMedia(sinceDay, untilDay) {
 }
 
 export async function extractExifTags(buf, sharpMeta) {
-  const opts = { reviveValues: false, tiff: true, exif: true };
+  const opts = { reviveValues: false, tiff: true, exif: true, gps: true };
   let parsed = await exifr.parse(buf, opts).catch(() => null);
-  if ((!parsed || (!parsed.DateTimeOriginal && !parsed.Make && !parsed.Model)) && sharpMeta?.exif?.length) {
+  if ((!parsed || (!parsed.DateTimeOriginal && !parsed.Make && !parsed.Model && !parsed.GPSLatitude)) && sharpMeta?.exif?.length) {
     const raw = sharpMeta.exif;
     const offset = raw.subarray(0, 6).toString("ascii") === "Exif\0\0" ? 6 : 0;
     const fromMeta = await exifr.parse(raw.subarray(offset), opts).catch(() => null);
@@ -714,6 +714,37 @@ export async function extractExifTags(buf, sharpMeta) {
     }
   }
   return parsed ?? null;
+}
+
+export async function extractExifGeo(buf, sharpMeta, exif, sourceFileSha256) {
+  let coords = await exifr.gps(buf).catch(() => null);
+  if ((!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) && sharpMeta?.exif?.length) {
+    const raw = sharpMeta.exif;
+    const offset = raw.subarray(0, 6).toString("ascii") === "Exif\0\0" ? 6 : 0;
+    coords = await exifr.gps(raw.subarray(offset)).catch(() => null);
+  }
+  if (!coords || !Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
+    return null;
+  }
+  const lat = Number(coords.latitude);
+  const lng = Number(coords.longitude);
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) {
+    return null;
+  }
+  const altitude = Number.isFinite(Number(exif?.GPSAltitude)) ? Number(exif.GPSAltitude) : null;
+  const takenAtExif = typeof exif?.DateTimeOriginal === "string"
+    ? exif.DateTimeOriginal
+    : typeof exif?.CreateDate === "string"
+      ? exif.CreateDate
+      : null;
+  return {
+    latitude: lat,
+    longitude: lng,
+    altitude,
+    takenAtExif,
+    source: "exif",
+    sourceFileSha256: sourceFileSha256 ?? null,
+  };
 }
 
 export function resolveCaptureTime({ filename, exif, lShotAt }) {
@@ -901,6 +932,8 @@ export async function stageDownloadedItem({
 
   // Pre-conversion synchronous deduplication on raw bytes avoids redundant HEIC/WebP work.
   const origPreSha256 = sha256Hex(bytes);
+  // Read EXIF GPS from the original bytes BEFORE heic-convert / WebP conversion strips EXIF.
+  const geo = await extractExifGeo(bytes, sharpMeta, exif, origPreSha256);
   if (seenSha256.has(origPreSha256)) {
     return { status: "skipped", category: "duplicate", reason: "batch_checksum_duplicate", sha256: origPreSha256 };
   }
@@ -990,6 +1023,7 @@ export async function stageDownloadedItem({
     quark_sources: item._sources ?? [],
     camera_make: exif?.Make ?? null,
     camera_model: exif?.Model ?? item.shoot_device ?? null,
+    ...(geo ? { geo } : {}),
   };
 
   return { status: "ready", group: targetGroup, captureDay, taskItem };
@@ -1217,6 +1251,7 @@ export async function runQuarkDailySync(opts) {
     reusedCount: plainResult.summary.reusedCount + convertedResult.summary.reusedCount,
     skippedCount: plainResult.summary.skippedCount + convertedResult.summary.skippedCount,
     failedCount: plainResult.summary.failedCount + convertedResult.summary.failedCount + downloadFailures.length,
+    geoWrittenCount: (plainResult.summary.geoWrittenCount ?? 0) + (convertedResult.summary.geoWrittenCount ?? 0),
   };
 
   const cleanedDirs = [];
@@ -1255,6 +1290,7 @@ export async function runQuarkDailySync(opts) {
       skippedExistingStemTimeCount: skippedExistingStemTime.length,
       skippedOtherCount: skippedOther.length,
       downloadFailureCount: downloadFailures.length,
+      withGeoCount: [...plainItems, ...convertedItems].filter((x) => Boolean(x.geo)).length,
       eligibleByDate: mergeDateCounts(plainItems, convertedItems),
     },
     applySummary: combined,

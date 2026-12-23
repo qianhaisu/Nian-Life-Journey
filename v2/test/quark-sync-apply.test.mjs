@@ -334,3 +334,57 @@ test("eligible filter excludes duplicates, failed downloads, out-of-window and u
 
   await rm(dir, { recursive: true, force: true });
 });
+
+test("apply persists valid EXIF geo on both created and reused assets and skips invalid coordinates", async () => {
+  const createdSha = sha256Of(Buffer.from("geo-created"));
+  const reusedSha = sha256Of(Buffer.from("geo-reused"));
+  const badSha = sha256Of(Buffer.from("geo-bad"));
+  const dir = await mkdtemp(path.join(os.tmpdir(), "quark-apply-geo-"));
+  const createdPath = path.join(dir, "created.jpg");
+  await writeFile(createdPath, Buffer.from("geo-created"));
+  await mkdir(path.join(dir, "artifacts"), { recursive: true });
+  const geoItems = [
+    taskItem({
+      filename: "created.jpg",
+      sha256: createdSha,
+      local_path: createdPath,
+      geo: { latitude: 29.60, longitude: 119.03, altitude: 120.5, takenAtExif: "2026:12:19 14:20:00", source: "exif", sourceFileSha256: "orig-heic-sha" },
+    }),
+    taskItem({
+      filename: "reused.jpg",
+      sha256: reusedSha,
+      geo: { latitude: 28.40, longitude: 120.72, source: "exif", sourceFileSha256: "orig-reused-sha" },
+    }),
+    taskItem({
+      filename: "bad.jpg",
+      sha256: badSha,
+      geo: { latitude: 0, longitude: 0, source: "exif" },
+    }),
+  ];
+  await writeFile(path.join(dir, "artifacts", "task-items.jsonl"), `${geoItems.map((item) => JSON.stringify(item)).join("\n")}\n`);
+
+  const geoWrites = [];
+  const { deps } = fakeDeps({
+    checksums: {
+      [reusedSha]: { id: "asset-reused", rawSourceId: "source-reused" },
+      [badSha]: { id: "asset-bad", rawSourceId: "source-bad" },
+    },
+  });
+  deps.upsertMediaGeo = async (row) => { geoWrites.push(row); return true; };
+
+  const dry = await applyQuarkPhotoArtifact({ artifactDir: dir, originalsDir: dir, mode: "dry-run", permanentSkip: new Map(), deps });
+  assert.equal(dry.summary.geoWrittenCount, 0);
+  assert.equal(geoWrites.length, 0);
+
+  const applied = await applyQuarkPhotoArtifact({ artifactDir: dir, originalsDir: dir, mode: "apply", permanentSkip: new Map(), deps });
+  assert.equal(applied.summary.newCount, 1);
+  assert.equal(applied.summary.reusedCount, 2);
+  assert.equal(applied.summary.geoWrittenCount, 2);
+  assert.equal(geoWrites.length, 2);
+  assert.equal(geoWrites[0].mediaAssetId, `asset-quark-sha-${createdSha}`);
+  assert.equal(geoWrites[0].sourceFileSha256, "orig-heic-sha");
+  assert.equal(geoWrites[1].mediaAssetId, "asset-reused");
+  assert.equal(geoWrites[1].latitude, 28.40);
+
+  await rm(dir, { recursive: true, force: true });
+});

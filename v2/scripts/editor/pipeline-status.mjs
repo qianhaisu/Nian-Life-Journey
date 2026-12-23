@@ -529,17 +529,21 @@ function inspectArchiveSnapshots(opsRoot) {
 export async function inspectFullPipeline({
   today = shanghaiToday(),
   lookbackDays = 21,
+  travelLookbackDays = Math.max(lookbackDays, 30),
   opsDir = process.env.NIANLIFE_OPS_DIR ?? path.join(os.homedir(), "NianlifeOps", "ops-daily"),
 } = {}) {
-  const [{ labelForSender }, { readProductionSnapshot }] = await Promise.all([
+  const [{ labelForSender }, { readProductionSnapshot }, { scanTravelReview }] = await Promise.all([
     import("./identity-rules.mjs"),
     import("./codex-editor.mjs"),
+    import("./travel-review.mjs"),
   ]);
 
   const from = addDays(today, -lookbackDays);
+  const travelFrom = addDays(today, -travelLookbackDays);
   const through = addDays(today, -1);
   const stateDir = path.join(opsDir, "state");
   const ledgerPath = path.join(stateDir, "editorial-ledger.json");
+  const travelLedgerPath = path.join(stateDir, "travel-review-ledger.json");
   const stateFilePath = path.join(stateDir, "pipeline-state.json");
   const workerStatePath = path.join(stateDir, "worker-state.json");
   const lastSyncRunPath = path.join(stateDir, "last-sync-run.json");
@@ -617,12 +621,15 @@ export async function inspectFullPipeline({
   }
 
   const months = [];
-  for (let d = from; d <= through; d = addDays(d, 1)) {
+  for (let d = travelFrom; d <= through; d = addDays(d, 1)) {
     const m = d.slice(0, 7);
     if (!months.includes(m)) months.push(m);
   }
+  const editorialMonths = new Set();
+  for (let d = from; d <= through; d = addDays(d, 1)) editorialMonths.add(d.slice(0, 7));
   const publishedDays = new Set();
   const productionMonths = {};
+  const productionContents = [];
   let productionReadError = null;
   const localContentDir = process.env.MONTH_CONTENT_DIR?.trim() || null;
   try {
@@ -633,8 +640,10 @@ export async function inspectFullPipeline({
       const dst = path.join(probeDir, `${m}.json`);
       try { fs.unlinkSync(dst); } catch {}
       const snap = readProductionSnapshot(m, dst, ecs);
+      if (snap.content) productionContents.push(snap.content);
       const dayList = snap.content?.days?.map((x) => x.day) ?? [];
       for (const d of dayList) publishedDays.add(d);
+      if (!editorialMonths.has(m)) continue;
       let localMirrorMatches = undefined;
       if (localContentDir) {
         const localFile = path.join(localContentDir, `${m}.json`);
@@ -657,6 +666,53 @@ export async function inspectFullPipeline({
     }
   } catch (err) {
     productionReadError = String(err?.message ?? err).slice(0, 240);
+  }
+
+  let travelStage = {
+    ok: false,
+    lookbackDays: travelLookbackDays,
+    window: { from: travelFrom, through },
+    mediaGeoTotal: 0,
+    mediaGeoLatestExif: null,
+    mediaGeoLatestCreatedAt: null,
+    latestTrip: null,
+    pendingCount: 0,
+    pendingWindows: [],
+    error: null,
+  };
+  if (rdsStage.error || productionReadError) {
+    travelStage.error = rdsStage.error ?? productionReadError;
+  } else {
+    try {
+      const { openRds } = await import(new URL("../../.data/night-rds.mjs", import.meta.url));
+      const rds = await openRds({ readOnly: true, localPort: 15810 + Math.floor(Math.random() * 120) });
+      try {
+        const scanned = await scanTravelReview({
+          today,
+          lookbackDays: travelLookbackDays,
+          opsDir,
+          ledgerPath: travelLedgerPath,
+          client: rds.client,
+          productionContents,
+        });
+        travelStage = {
+          ok: scanned.ok,
+          lookbackDays: scanned.lookbackDays,
+          window: scanned.window,
+          mediaGeoTotal: scanned.mediaGeoTotal,
+          mediaGeoLatestExif: scanned.mediaGeoLatestExif,
+          mediaGeoLatestCreatedAt: scanned.mediaGeoLatestCreatedAt,
+          latestTrip: scanned.latestTrip,
+          pendingCount: scanned.pendingCount,
+          pendingWindows: scanned.pendingWindows,
+          error: null,
+        };
+      } finally {
+        await rds.close();
+      }
+    } catch (err) {
+      travelStage.error = String(err?.message ?? err).slice(0, 240);
+    }
   }
 
   let liveHealth = { ok: false, sha: null, db: null, mediaProvider: null };
@@ -720,6 +776,13 @@ export async function inspectFullPipeline({
   } else if (failedInfraDays.length || pendingDays.length) {
     currentFailure = { stage: "5_editorial_review", reason: `待处理日期：${[...failedInfraDays, ...pendingDays].join(", ")}` };
     recoveryAction = "运行每日编辑工作流（codex-editor.mjs prepare -> 审稿写稿 -> apply --literary -> deploy-ecs-public.sh content-install -> revalidate -> record-editorial）";
+  } else if (!travelStage.ok) {
+    currentFailure = {
+      stage: "5b_travel_review",
+      reason: travelStage.error
+        ?? `待复核旅行线索窗口：${travelStage.pendingWindows.map((w) => `${w.key}(${w.status})`).join(", ")}`,
+    };
+    recoveryAction = "运行 node --import tsx scripts/editor/travel-review.mjs scan --json 逐窗核对真实出行：确认小年同行后安装 travelRecords + travelEssays，非行程用 travel-review.mjs record --dismiss 登记指纹";
   } else if (!liveHealth.ok) {
     currentFailure = { stage: "6_live_site", reason: liveHealth.error ?? "https://nianlife.cn/api/health 异常" };
     recoveryAction = "检查 ECS nianlife-diag-web 与 nianlife-caddy 容器状态";
@@ -727,7 +790,8 @@ export async function inspectFullPipeline({
 
   const lastCompletedStage = !currentFailure
     ? "6_live_site (全链路健康，已处理至昨天)"
-    : currentFailure.stage.startsWith("6_") ? "5_editorial_review"
+    : currentFailure.stage.startsWith("6_") ? "5b_travel_review"
+    : currentFailure.stage.startsWith("5b_") ? "5_editorial_review"
     : currentFailure.stage.startsWith("5_") ? "4_photo_review"
     : currentFailure.stage.startsWith("4_") ? "3_rds_oss_sync"
     : currentFailure.stage.startsWith("3_") ? "2_archive_snapshot"
@@ -773,6 +837,7 @@ export async function inspectFullPipeline({
         failedInfraDays,
         blockedUpstreamDays,
       },
+      travelReview: travelStage,
       liveSite: liveHealth,
     },
     days,
@@ -801,6 +866,11 @@ export function formatPipelineMarkdown(report) {
   if (lowResOnlyDays.length) {
     const summary = lowResOnlyDays.map((x) => `${x.day}(${x.thumbOnlyPhotoCount}张<480px)`).join(", ");
     lines.push(`- **低清缩略图告警**: 以下日期有已审照片但 0 张高清图（>=480px），页面可能缺图：${summary}`);
+  }
+  const travel = report.stages?.travelReview;
+  if (travel) {
+    const latestTxt = travel.latestTrip ? `${travel.latestTrip.title} (${travel.latestTrip.from} → ${travel.latestTrip.to})` : "无";
+    lines.push(`- **旅行线索复核**: ${travel.ok ? "无待复核窗口" : `待复核 ${travel.pendingCount} 个窗口`} · 最新旅程：${latestTxt} · media_geo 水位：${travel.mediaGeoLatestExif ?? "无"} (共 ${travel.mediaGeoTotal ?? 0} 条)`);
   }
   lines.push("", "## 窗口内每日状态明细", "", "| 日期 | 状态 | 分类 | 可读消息 | 已放行照片 (高清) | 说明 |", "|---|---|---|---:|---:|---|");
   for (const d of report.days) {

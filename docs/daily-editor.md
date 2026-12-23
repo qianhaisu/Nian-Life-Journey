@@ -8,14 +8,14 @@
 
 每日更新拆分为**原始资料同步**与**会话审编安装**两段独立幂等任务，状态统一写入本机私有账本 `C:/Users/teddy/NianlifeOps/ops-daily/state/`（不进 Git 仓库）：
 
-1. **23:30（Windows 计划任务 `Nianlife WeChat Daily Sync`，已禁用旧 `Nianlife Nightly Editor`）**：
+1. **21:15（Windows 计划任务 `Nianlife WeChat Daily Sync`，已禁用旧 `Nianlife Nightly Editor`）**：
    - 入口：`v2/.data/daily-wechat-sync.cmd`（已开启 `WakeToRun`、`StartWhenAvailable`、`MultipleInstances=IgnoreNew`、防重入 PID 锁 `sync.lock`、防休眠锁 `--prevent-sleep`、SSH 隧道自愈重连、失败重试 `--retries 2` 及真实退出码记录；文件保持纯 ASCII 以兼容 Task Scheduler CP936）。
    - **第一来源（微信聊天与媒体）**：执行 `t35-archive-exports.mjs` 归档 WeFlow 导出并检测上游水位是否滞后，再通过 `t20-run-env.mjs` 运行 `nianlife-worker.mjs --since-days=21 --content-dedupe --no-organizer --no-review --no-revalidate` 将新增聊天与媒体写入阿里云 RDS 与阿里云 OSS（强制 `MEDIA_STORAGE_PROVIDER=oss` 并剥离继承环境中的 `R2_*`，严禁 R2）。
-   - **第二来源（Quark 照片同步）**：在 `WORKER_EXIT` 非 `75`（未发生互斥锁冲突）时，继续复用 `sync.lock` 通过 `t20-run-env.mjs` 运行 `scripts/editor/quark-daily-sync.mjs --since-days 7 --out C:\Users\teddy\NianlifeOps\ops-daily\state\quark-daily-sync --apply --cleanup`（日志写入 `C:\Users\teddy\NianlifeOps\ops-daily\logs\quark-<STAMP>.log`）。该脚本扫描夸克网盘 `夸克上传文件`、`我的备份`（近期/活跃设备备份）与 `nianlife` 及按月相册检索，下载窗口内照片，提取 EXIF `DateTimeOriginal`（无 EXIF 时按一致的 `IMG_XXXX_YYYYMMDD` 文件名 + `l_shot_at` 回退），过滤无相机 EXIF 的 UI 截图（如 `758.png..767.png`、`1320x2868` 截屏等），将 `.heic`/`.heif` 经 `heic-convert`（quality `0.92`）转为 JPEG，再调用 `applyQuarkPhotoArtifact` 以 `visibility = 'private'`、`organize = false`、`sourceLabel = "Quark 照片同步"` 写入阿里云 RDS 与 OSS（同样强制 `MEDIA_STORAGE_PROVIDER=oss` 并剥离 `R2_*`），成功后清除本地临时 `downloads/` 与 `heic-converted/` 目录（若 Quark 返回 `-103`/`-1408` 认证错误则非零退出并等待重登）。
+   - **第二来源（Quark 照片同步）**：在 `WORKER_EXIT` 非 `75`（未发生互斥锁冲突）时，继续复用 `sync.lock` 通过 `t20-run-env.mjs` 运行 `scripts/editor/quark-daily-sync.mjs --since-days 7 --out C:\Users\teddy\NianlifeOps\ops-daily\state\quark-daily-sync --apply --cleanup`（日志写入 `C:\Users\teddy\NianlifeOps\ops-daily\logs\quark-<STAMP>.log`）。该脚本扫描夸克网盘 `夸克上传文件`、`我的备份`（近期/活跃设备备份）与 `nianlife` 及按月相册检索，下载窗口内照片，在 `.heic`/`.heif` 转换前用 `exifr` 提取 EXIF `DateTimeOriginal` 与 **GPS 坐标**（记录原始字节 `source_file_sha256`，无 EXIF 时间时按一致的 `IMG_XXXX_YYYYMMDD` 文件名 + `l_shot_at` 回退），过滤无相机 EXIF 的 UI 截图（如 `758.png..767.png`、`1320x2868` 截屏等），将 `.heic`/`.heif` 经 `heic-convert`（quality `0.92`）转为 JPEG，再调用 `applyQuarkPhotoArtifact` 以 `visibility = 'private'`、`organize = false`、`sourceLabel = "Quark 照片同步"` 写入阿里云 RDS 与 OSS（同样强制 `MEDIA_STORAGE_PROVIDER=oss` 并剥离 `R2_*`），并幂等写入 `media_geo`（`ON CONFLICT (media_asset_id) DO NOTHING`，既有缺坐标的复用资产也会自动补齐），成功后清除本地临时 `downloads/` 与 `heic-converted/` 目录（若 Quark 返回 `-103`/`-1408` 认证错误则非零退出并等待重登）。
    - 完成后调用 `scripts/editor/pipeline-status.mjs record-sync` 汇总两阶段退出码记录 `last-sync-run.json`（`stage` 为 `archive` / `worker` / `quark`）。
 
-2. **00:30（Antigravity 定时自动化 `Nianlife 每日内容更新`）**：
-   - 每天北京时间（`Asia/Shanghai`）00:30 启动独立会话，按下方标准流程完成健康巡检、私密照片目视审核、待编来源导出、写稿前强制看图、非虚构写稿与照片锚定、`apply --literary` 强校验、ECS 原子安装、缓存刷新与账本回执。
+2. **22:00（Antigravity 定时自动化 `Nianlife 每日内容更新`）**：
+   - 每天北京时间（`Asia/Shanghai`）22:00 启动独立会话（承接当晚 21:15 同步；通过 `--today <明日>` / `--until <明日>` 将当天已同步内容纳入审编），按下方标准流程完成健康巡检、私密照片目视审核、待编来源导出、写稿前强制看图、非虚构写稿与照片锚定、`apply --literary` 强校验、ECS 原子安装、缓存刷新与账本回执。
 
 ---
 
@@ -117,5 +117,9 @@
 
 ## 其它模块与标识约定
 
-- **旅行 / 提醒 / 首页轮播 / 健康**：与 `AGENTS.md` 权限原则一致。不运行任何旧 GLM / DeepSeek 脚本；普通日常更新不改动健康私有账本，也不执行 `deploy-ecs-public.sh swap` 应用容器发布。
+- **旅行（2026-12-23 起纳入每日闭环，免重启热更）**：
+  - `pipeline-status.mjs inspect` 自动汇总 `stages.travelReview`（滚动 30 天检查 `media_geo` 市区外坐标、微信 `[位置]` pin 及非链接旅行/酒店/出行原话，剔除 `trips.json` 与线上 `travelRecords` 已覆盖日期；存在未复核或新增证据重开的窗口时记为断点 `5b_travel_review`）。
+  - 独立扫描与账本入口：`node --import tsx scripts/editor/travel-review.mjs scan --today <明日> --lookback-days 30 --json`；非行程结论通过 `travel-review.mjs record --dismiss <from..to>:<adult_only|local_hangzhou|future_plan|not_trip>:<原因>` 写入 `C:/Users/teddy/NianlifeOps/ops-daily/state/travel-review-ledger.json`（绑定 `evidenceFingerprint`，后续补进新照片/坐标/消息会自动重开为 `pending_reopen`）。
+  - 确认小年同行的已完成真实出行后，可在所属月份 `/srv/nianlife-content/<YYYY-MM>.json` 同步写入 `travelRecords[]` 与 `travelEssays[]`（`lib/travel/essay.ts#mergeTravelEssays` 与仓库内置 `essays.json` 合并并执行相同 `validateEssays` 校验），通过 `content-install` + `revalidate --scope archive` 原子热更，无须重建容器；既有 `days[]` 必须逐字保留。
+- **提醒 / 首页轮播 / 健康**：与 `AGENTS.md` 权限原则一致。不运行任何旧 GLM / DeepSeek 脚本；普通日常更新不改动健康私有账本，也不执行 `deploy-ecs-public.sh swap` 应用容器发布。
 - **历史标识保持兼容**：`codex-editor.mjs`、`_source = "codex"` 是既有数据结构中的历史字段名，保持不变以确保前后端与校验器完全兼容。

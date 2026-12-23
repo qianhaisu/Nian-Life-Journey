@@ -1,3 +1,4 @@
+import type { MonthContent } from "@/lib/month-content";
 import essaysFile from "./essays.json";
 import type { Trip } from "./model";
 
@@ -11,7 +12,7 @@ import type { Trip } from "./model";
  *   - `photoCaptions?: Record<string, string>` media id → 一句图注（建议 ≤20 字，不复述标题，不写说明书腔）。
  * 两个字段都缺省时，详情页沿用「照片回忆」相册，正文不穿插图片。
  */
-type EssayRecord = {
+export type EssayRecord = {
   tripId: string; from: string; to: string; basis?: string; basisTitle?: string; title: string; paragraphs: string[];
   paragraphMedia?: string[][]; photoCaptions?: Record<string, string>;
 };
@@ -62,6 +63,36 @@ export function validateEssays(raw: unknown): EssayRecord[] {
 }
 
 const ESSAYS = validateEssays(essaysFile);
+
+/**
+ * Merges optional server-side `travelEssays` entries from edited month files into the bundled essays
+ * so daily automation can publish complete travel essays + inline photos via `content-install`
+ * without rebuilding the Next.js container. Bundled essays remain immutable.
+ */
+export function mergeTravelEssays(
+  contents: readonly MonthContent[],
+  bundled: readonly EssayRecord[] = ESSAYS,
+): EssayRecord[] {
+  const seen = new Set(bundled.map((e) => e.tripId));
+  const merged = [...bundled];
+  for (const content of contents) {
+    const raw = (content as MonthContent & { travelEssays?: unknown }).travelEssays;
+    if (raw === undefined) continue;
+    if (!Array.isArray(raw)) throw new Error("travelEssays: expected an array");
+    const validated = validateEssays({ schema: "nianlife.travel-essays/1", essays: raw });
+    for (const entry of validated) {
+      if (!entry.from.startsWith(`${content.month}-`)) {
+        throw new Error(`travelEssays: wrong month for ${entry.tripId} (${entry.from} not in ${content.month})`);
+      }
+      if (seen.has(entry.tripId)) {
+        throw new Error(`travelEssays: duplicate tripId ${entry.tripId}`);
+      }
+      seen.add(entry.tripId);
+      merged.push(entry);
+    }
+  }
+  return merged;
+}
 
 export function tripEssay(trip: Trip, records: readonly EssayRecord[] = ESSAYS): TripEssay {
   const essay = records.find(item => item.tripId === trip.id && item.from === trip.from && item.to === trip.to

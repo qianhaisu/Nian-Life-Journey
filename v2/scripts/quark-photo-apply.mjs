@@ -47,6 +47,46 @@ async function readVerified(item, originalsDir) {
   return { bytes, sha256 };
 }
 
+export function isValidGeo(geo) {
+  if (!geo || typeof geo !== "object") return false;
+  const lat = Number(geo.latitude);
+  const lng = Number(geo.longitude);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0);
+}
+
+async function defaultUpsertMediaGeo(row) {
+  const { getPool } = await import("../lib/db/client.ts");
+  const pool = getPool();
+  const res = await pool.query(
+    `insert into media_geo (media_asset_id, latitude, longitude, altitude, taken_at_exif, source, source_file_sha256)
+     values ($1, $2, $3, $4, $5, $6, $7)
+     on conflict (media_asset_id) do nothing`,
+    [
+      row.mediaAssetId,
+      Number(row.latitude),
+      Number(row.longitude),
+      row.altitude !== undefined && row.altitude !== null && Number.isFinite(Number(row.altitude)) ? Number(row.altitude) : null,
+      typeof row.takenAtExif === "string" ? row.takenAtExif : null,
+      typeof row.source === "string" && row.source.trim() ? row.source.trim() : "exif",
+      typeof row.sourceFileSha256 === "string" && row.sourceFileSha256.trim() ? row.sourceFileSha256.trim() : null,
+    ],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+async function persistGeoIfPresent(mediaAssetId, item, ctx) {
+  if (!ctx.upsertMediaGeo || ctx.mode !== "apply" || !isValidGeo(item.geo)) return false;
+  return Boolean(await ctx.upsertMediaGeo({
+    mediaAssetId,
+    latitude: Number(item.geo.latitude),
+    longitude: Number(item.geo.longitude),
+    altitude: item.geo.altitude ?? null,
+    takenAtExif: item.geo.takenAtExif ?? null,
+    source: item.geo.source ?? "exif",
+    sourceFileSha256: item.geo.sourceFileSha256 ?? item.sha256,
+  }));
+}
+
 async function ingestOne(item, ctx) {
   const checksumKey = item.sha256.toLowerCase();
   // The index is a snapshot.  A miss still performs the existing point lookup so a concurrent
@@ -54,7 +94,8 @@ async function ingestOne(item, ctx) {
   const existingAsset = ctx.existingAssetsByChecksum.get(checksumKey) ?? await ctx.repo.findMediaAssetByChecksum(item.sha256);
   if (existingAsset) {
     if (!existingAsset.rawSourceId) throw new Error(`existing asset ${existingAsset.id} has no rawSourceId; needs manual reconciliation`);
-    return { status: "reused", filename: item.filename, sha256: item.sha256, rawSourceId: existingAsset.rawSourceId, capturedAt: capturedAtIso(item) };
+    const geoWritten = await persistGeoIfPresent(existingAsset.id, item, ctx);
+    return { status: "reused", filename: item.filename, sha256: item.sha256, rawSourceId: existingAsset.rawSourceId, capturedAt: capturedAtIso(item), geoWritten };
   }
 
   const capturedAt = capturedAtIso(item);
@@ -85,7 +126,8 @@ async function ingestOne(item, ctx) {
 
   await ctx.repo.appendUpload({ source, media: [media], assets: [asset], locations });
   ctx.existingAssetsByChecksum.set(checksumKey, { id: assetId, rawSourceId: sourceId });
-  return { status: "created", filename: item.filename, sha256, rawSourceId: sourceId, capturedAt };
+  const geoWritten = await persistGeoIfPresent(assetId, item, ctx);
+  return { status: "created", filename: item.filename, sha256, rawSourceId: sourceId, capturedAt, geoWritten };
 }
 
 function eligibleItems(items) {
@@ -177,7 +219,8 @@ export async function applyQuarkPhotoArtifact(config) {
       ? await (await import("../lib/db/client.ts")).getMediaAssetChecksumIndex()
       : new Map();
 
-  const ctx = { repo, sourceImageMetadata, createDerivatives, hotStorage, mediaProvider, mediaDeliveryUrl, profileId, contributorId, visibility, sourceLabel, originalsDir: resolvedOriginals, mode, existingAssetsByChecksum };
+  const upsertMediaGeo = deps.upsertMediaGeo ?? (!deps.repo && process.env.REPOSITORY_BACKEND === "postgres" ? defaultUpsertMediaGeo : null);
+  const ctx = { repo, sourceImageMetadata, createDerivatives, hotStorage, mediaProvider, mediaDeliveryUrl, profileId, contributorId, visibility, sourceLabel, originalsDir: resolvedOriginals, mode, existingAssetsByChecksum, upsertMediaGeo };
 
   // Fail-closed preflight (apply only): if this run would ingest any NEW photo, the Organizer will
   // be drained and needs Gemini. Refuse BEFORE writing anything when Gemini is missing, so a partial
@@ -267,6 +310,7 @@ export async function applyQuarkPhotoArtifact(config) {
     reusedCount: reused.length,
     skippedCount: permanentlySkipped.length,
     failedCount: failed.length,
+    geoWrittenCount: [...created, ...reused].filter((r) => r.geoWritten).length,
   };
 
   return {
