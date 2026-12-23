@@ -174,18 +174,20 @@ test("6.3 详情页：首尾行程只出一侧导航；常住/回老家行程标
   assert.doesNotMatch(stayHtml, /上一段旅程|下一段旅程/, "没有相邻行程就不渲染空导航");
 });
 
-test("6.4 合入 5 篇新游记：essays.json 校验通过且 5 个行程均命中成文与图文穿插", async () => {
+test("6.4 合入 7 篇新游记：essays.json 校验通过且全部新行程均命中成文与图文穿插", async () => {
   const fs = await import("node:fs");
   const raw = JSON.parse(fs.readFileSync(new URL("../lib/travel/essays.json", import.meta.url), "utf8"));
   const essays = validateEssays(raw);
-  assert.equal(essays.length, 37, "essays.json 应包含原有 32 篇 + 新增 5 篇");
+  assert.equal(essays.length, 39, "essays.json 应包含原有 32 篇 + 新增 7 篇");
 
-  const fiveIds = [
+  const newIds = [
     "codex-2026-10-yiwu",
     "codex-2026-10-wenzhou",
     "codex-2026-09-xian",
     "codex-2026-09-wenzhou",
     "record-2024-11-30-us-ca-losangeles",
+    "codex-2026-12-wenzhou",
+    "codex-2026-12-qiandaohu",
   ];
   const reviewed = {
     reviewStatus: "approved",
@@ -222,12 +224,21 @@ test("6.4 合入 5 篇新游记：essays.json 校验通过且 5 个行程均命�
         { ...reviewed, id: "codex-2026-10-yiwu", title: "回杭州路上在义乌住一晚", kind: "travel", from: "2026-10-04", to: "2026-10-05", placeIds: ["cn-zj-yiwu"], summary: "回杭州的路上，在义乌住了一晚。10 月 5 日下午从义乌出发，傍晚回到杭州的家。" },
       ],
     },
+    {
+      month: "2026-12",
+      title: "2026 年 12 月",
+      days: [],
+      travelRecords: [
+        { ...reviewed, id: "codex-2026-12-wenzhou", title: "回温州给外婆庆生", kind: "hometown", from: "2026-12-04", to: "2026-12-06", placeIds: ["cn-zj-wenzhou"], summary: "12 月 4 日中午从杭州出发回温州，傍晚一家人围桌给外婆庆生。第二天逛了九山公园，6 日午后又在公园滑梯和小木屋旁玩了一阵，傍晚回到杭州。" },
+        { ...reviewed, id: "codex-2026-12-qiandaohu", title: "周末去千岛湖", kind: "travel", from: "2026-12-19", to: "2026-12-20", placeIds: ["cn-zj-qiandaohu"], summary: "12 月 19 日周末，杭州下起大雪，小年和妈妈在没下雪的千岛湖住进带室内乐园的酒店，钻隧道、逛积木池玩了一下午。第二天中午和出站的爸爸汇合，随后返程。" },
+      ],
+    },
   ];
   const mergedTrips = syncTrips(syntheticMonths);
   const la = mergedTrips.find((t) => t.id === "record-2024-11-30-us-ca-losangeles");
   assert.ok(la, "2024-11-30 应生成洛杉矶行程");
 
-  for (const id of fiveIds) {
+  for (const id of newIds) {
     const trip = mergedTrips.find((t) => t.id === id);
     assert.ok(trip, `应能解析行程 ${id}`);
     const essay = tripEssay(trip);
